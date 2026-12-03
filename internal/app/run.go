@@ -20,6 +20,7 @@ import (
 	"github.com/howiedata/aowugong-go/internal/databaseview"
 	"github.com/howiedata/aowugong-go/internal/finance/articleanalysis"
 	financedata "github.com/howiedata/aowugong-go/internal/finance/data"
+	"github.com/howiedata/aowugong-go/internal/finance/futures"
 	financejob "github.com/howiedata/aowugong-go/internal/finance/job"
 	"github.com/howiedata/aowugong-go/internal/finance/position"
 	financeservice "github.com/howiedata/aowugong-go/internal/finance/service"
@@ -62,6 +63,7 @@ type taskServices struct {
 	articleRepository *articleanalysis.Repository
 	articles          *articleanalysis.Service
 	data              *financedata.Service
+	futures           *futures.Service
 	notification      *notification.Service
 	githubBackup      *githubbackup.Service
 	vaultwardenBackup *vaultwardenbackup.Service
@@ -202,8 +204,9 @@ func buildRuntime(ctx context.Context, cfg config.Config) (*appRuntime, error) {
 	financeService := financeservice.NewDashboardService(db, financeservice.DashboardOptions{
 		HTTPAddress: cfg.HTTP.Address, WeComBotConfigured: client.NewWeComBotClient(cfg.Clients.WeComBot, nil).Configured(),
 		SchedulerEnabled: cfg.Scheduler.Enabled, GitHubBackupEnabled: cfg.GitHubBackup.Enabled,
-		VaultwardenBackupEnabled: cfg.VaultwardenBackup.Enabled, RealTradeEnabled: cfg.Finance.EnableRealTrade,
-		QMTConfigured: cfg.Finance.QMTAccount != "", BinanceConfigured: cfg.Finance.BinanceAPIKey != "",
+		VaultwardenBackupEnabled: cfg.VaultwardenBackup.Enabled, FuturesEnabled: tasks.futures != nil,
+		RealTradeEnabled: cfg.Finance.EnableRealTrade,
+		QMTConfigured:    cfg.Finance.QMTAccount != "", BinanceConfigured: cfg.Finance.BinanceAPIKey != "",
 		OKXConfigured: cfg.Finance.OKXAPIKey != "",
 	})
 	positionRepository := position.NewRepository(db)
@@ -263,7 +266,7 @@ func buildRuntime(ctx context.Context, cfg config.Config) (*appRuntime, error) {
 		StaticDir: cfg.HTTP.StaticDir, Auth: authService, RBAC: rbacService,
 		Subscription: tasks.subscriptions, Mahjong: mahjongService, Work: workService,
 		WeRead: wereadService, Monitoring: tasks.monitoring, Finance: financeService,
-		Position: positionService, StockAnalysis: stockAnalysisService, ArticleAnalysis: tasks.articles,
+		Position: positionService, Futures: tasks.futures, StockAnalysis: stockAnalysisService, ArticleAnalysis: tasks.articles,
 		Jobs: jobRegistry, Database: databaseview.NewService(db), ChatArchive: chatarchive.NewRepository(db),
 		ChatArchiveSync: chatarchive.NewRepository(db), ChatArchiveSyncKey: cfg.ChatArchiveSyncKey,
 		VPN: vpnService, Picture: pictureHandler, PictureHost: cfg.PictureProxy.Host,
@@ -344,6 +347,11 @@ func newTaskServices(cfg config.Config, db *sql.DB) taskServices {
 		data: financedata.NewService(financedata.NewRepository(db), client.NewTushareClient(cfg.Clients.Tushare, nil), financedata.SyncOptions{
 			LookbackDays: 60, Delay: time.Second,
 		}),
+		futures: futures.NewService(
+			futures.NewRepository(db),
+			client.NewEastmoneyClient(&http.Client{Timeout: 15 * time.Second}),
+			nil,
+		),
 		notification: notification.NewService(notification.NewRepository(db), client.NewWeComBotClient(cfg.Clients.WeComBot, nil)),
 	}
 	if cfg.GitHubBackup.Enabled {
@@ -403,6 +411,7 @@ func newJobRegistry(cfg config.Config, db *sql.DB, services taskServices) (*sche
 	dependencies := financejob.Dependencies{
 		DB: db, Data: services.data, Articles: services.articles,
 		Monitoring: services.monitoring, Subscriptions: services.subscriptions, Notification: services.notification,
+		Futures:   services.futures,
 		BackupDir: backupDir, BackupRetention: backupRetention,
 		SubscriptionURL: strings.TrimRight(cfg.HTTP.PublicURL, "/") + "/subscriptions",
 		Backup:          database.NewPostgresBackuper(cfg.Database.URL).Backup,

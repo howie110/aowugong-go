@@ -31,6 +31,7 @@ import { PageHeader } from "./dashboard/page-header";
 
 const BlogStatusPage = lazy(() => import("@/pages/blog-status").then((module) => ({ default: module.BlogStatusPage })));
 const PositionUploadPage = lazy(() => import("@/pages/finance/position-upload").then((module) => ({ default: module.PositionUploadPage })));
+const FuturesPage = lazy(() => import("@/pages/finance/futures").then((module) => ({ default: module.FuturesPage })));
 const StockAnalysisPage = lazy(() => import("@/pages/finance/stock-analysis").then((module) => ({ default: module.StockAnalysisPage })));
 const ArticleFetchPage = lazy(() => import("@/pages/finance/article-fetch").then((module) => ({ default: module.ArticleFetchPage })));
 const ArticleAnalysisPage = lazy(() => import("@/pages/finance/article-analysis").then((module) => ({ default: module.ArticleAnalysisPage })));
@@ -60,6 +61,7 @@ const pageOrder: FinancePageKey[] = [
   "articleFetch",
   "stockAnalysis",
   "positions",
+  "futures",
   "weread",
   "mahjong",
   "subscriptions",
@@ -238,6 +240,7 @@ function FinancePageBody({
     chatArchive: () => <ChatArchivePage />,
     work: () => <WorkPage />,
     positions: () => <PositionUploadPage />,
+    futures: () => <FuturesPage />,
     stockAnalysis: () => <StockAnalysisPage isSensitiveMasked={isStockAnalysisMasked} />,
     articleAnalysis: () => <ArticleAnalysisPage />,
     articleFetch: () => <ArticleFetchPage />,

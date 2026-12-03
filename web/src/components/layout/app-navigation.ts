@@ -59,6 +59,7 @@ export const navGroups: NavGroup[] = [
       { key: "articleFetch", label: "投资文章抓取", icon: Rss },
       { key: "stockAnalysis", label: "股票仓位分析", icon: TrendingUp },
       { key: "positions", label: "股票仓位导入", icon: WalletCards },
+      { key: "futures", label: "股指期货", icon: LineChart },
     ],
   },
   {

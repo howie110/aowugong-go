@@ -22,6 +22,7 @@ func TestDashboardServiceBuildsRuntimeSummaries(t *testing.T) {
 		HTTPAddress:        "0.0.0.0:2346",
 		WeComBotConfigured: true,
 		SchedulerEnabled:   true,
+		FuturesEnabled:     true,
 	})
 	data, err := service.DataSummary(ctx)
 	if err != nil {
@@ -37,8 +38,8 @@ func TestDashboardServiceBuildsRuntimeSummaries(t *testing.T) {
 	if got := data.Tables[1].Latest; got != "2026-07-14" {
 		t.Errorf("daily latest = %q, want 2026-07-14", got)
 	}
-	if got := len(jobs.Jobs); got != 7 {
-		t.Errorf("jobs count = %d, want 7", got)
+	if got := len(jobs.Jobs); got != 9 {
+		t.Errorf("jobs count = %d, want 9", got)
 	}
 	if got := trading.Guards[0].Value; got != "关闭" {
 		t.Errorf("real trade value = %q, want 关闭", got)

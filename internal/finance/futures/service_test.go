@@ -1,0 +1,147 @@
+package futures
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/howiedata/aowugong-go/internal/client"
+)
+
+type fakeStore struct {
+	position   Position
+	has        bool
+	alerts     map[string]bool
+	days       int
+	nonTrading bool
+}
+
+func (f *fakeStore) Active(context.Context) (Position, error) {
+	if !f.has {
+		return Position{}, sql.ErrNoRows
+	}
+	return f.position, nil
+}
+func (f *fakeStore) UpsertActive(_ context.Context, input Input, _ time.Time) (Position, error) {
+	f.position = Position{ID: 1, ContractCode: input.ContractCode, Lots: input.Lots, EntryPrice: input.EntryPrice, EntryAt: input.EntryAt, AccountEquity: input.AccountEquity, EquityPrice: input.EquityPrice, EquityAt: input.EquityAt, MarginRate: input.MarginRate, Fees: input.Fees, RiskThreshold: input.RiskThreshold, RolloverTradingDays: input.RolloverTradingDays}
+	f.has = true
+	return f.position, nil
+}
+func (f *fakeStore) MarkAlert(_ context.Context, _ int64, alertType, day string, _ time.Time) (bool, error) {
+	key := alertType + ":" + day
+	if f.alerts[key] {
+		return false, nil
+	}
+	f.alerts[key] = true
+	return true, nil
+}
+func (f *fakeStore) TradingDaysBetween(context.Context, string, string) (int, error) {
+	return f.days, nil
+}
+func (f *fakeStore) IsTradingDay(context.Context, string) (bool, error) {
+	return !f.nonTrading, nil
+}
+
+type fakeQuotes struct {
+	futures client.EastmoneyQuote
+	spot    client.EastmoneyQuote
+	spotErr error
+}
+
+func (f fakeQuotes) FuturesQuote(context.Context, string) (client.EastmoneyQuote, error) {
+	return f.futures, nil
+}
+func (f fakeQuotes) IndexQuote(context.Context, string) (client.EastmoneyQuote, error) {
+	return f.spot, f.spotErr
+}
+
+func testPosition() Position {
+	return Position{
+		ID: 1, ContractCode: "IC2703", Lots: 1, EntryPrice: 6349.8,
+		EntryAt: "2026-12-01 10:38:22", AccountEquity: 507263,
+		EquityPrice: 6382.2, EquityAt: "2026-12-03 14:40:00",
+		MarginRate: 0.15, Fees: 31.84, RiskThreshold: 0.60, RolloverTradingDays: 10,
+	}
+}
+
+func TestCheckRiskAlertsOncePerDay(t *testing.T) {
+	store := &fakeStore{position: testPosition(), has: true, alerts: map[string]bool{}, days: 70}
+	now := time.Date(2026, 12, 3, 15, 10, 0, 0, time.FixedZone("CST", 8*3600))
+	service := NewService(store, fakeQuotes{
+		futures: client.EastmoneyQuote{Price: 5000},
+		spot:    client.EastmoneyQuote{Price: 5100},
+	}, func() time.Time { return now })
+
+	first, err := service.CheckRisk(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Alert == nil || first.Alert.Body == "" {
+		t.Fatalf("first alert = %+v", first)
+	}
+	second, err := service.CheckRisk(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Alert != nil {
+		t.Fatalf("second alert = %+v, want nil", second.Alert)
+	}
+}
+
+func TestCheckRiskBelowThresholdDoesNotAlert(t *testing.T) {
+	store := &fakeStore{position: testPosition(), has: true, alerts: map[string]bool{}, days: 70}
+	service := NewService(store, fakeQuotes{
+		futures: client.EastmoneyQuote{Price: 6382.2},
+		spot:    client.EastmoneyQuote{Price: 6595.18},
+	}, func() time.Time { return time.Date(2026, 12, 3, 15, 10, 0, 0, time.FixedZone("CST", 8*3600)) })
+	result, err := service.CheckRisk(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Alert != nil {
+		t.Fatalf("alert = %+v, want nil", result.Alert)
+	}
+}
+
+func TestCheckRolloverAlertsInsideWindow(t *testing.T) {
+	store := &fakeStore{position: testPosition(), has: true, alerts: map[string]bool{}, days: 9}
+	service := NewService(store, fakeQuotes{}, func() time.Time {
+		return time.Date(2026, 12, 3, 9, 0, 0, 0, time.FixedZone("CST", 8*3600))
+	})
+	result, err := service.CheckRollover(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Alert == nil || result.Alert.Body == "" {
+		t.Fatalf("result = %+v", result)
+	}
+}
+
+func TestCheckRolloverOutsideWindowDoesNotAlert(t *testing.T) {
+	store := &fakeStore{position: testPosition(), has: true, alerts: map[string]bool{}, days: 11}
+	service := NewService(store, fakeQuotes{}, func() time.Time { return time.Now() })
+	result, err := service.CheckRollover(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Alert != nil {
+		t.Fatalf("alert = %+v, want nil", result.Alert)
+	}
+}
+
+func TestOverviewKeepsRiskWhenSpotFails(t *testing.T) {
+	store := &fakeStore{position: testPosition(), has: true, alerts: map[string]bool{}, days: 70}
+	service := NewService(store, fakeQuotes{
+		futures: client.EastmoneyQuote{Price: 6382.2},
+		spotErr: errors.New("spot unavailable"),
+	}, func() time.Time { return time.Date(2026, 12, 3, 15, 10, 0, 0, time.FixedZone("CST", 8*3600)) })
+	overview, err := service.Overview(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if overview.Metrics == nil || overview.Spot != nil || overview.SpotError == "" {
+		t.Fatalf("overview = %+v", overview)
+	}
+}

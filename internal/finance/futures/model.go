@@ -1,0 +1,107 @@
+// Package futures 提供股指期货持仓、行情和保证金风险计算。
+package futures
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/howiedata/aowugong-go/internal/client"
+	"github.com/howiedata/aowugong-go/internal/timezone"
+)
+
+// Position 描述单账户当前持有的股指期货头寸及风险参数。
+type Position struct {
+	ID                  int64   `json:"id"`
+	ContractCode        string  `json:"contract_code"`
+	Lots                int     `json:"lots"`
+	EntryPrice          float64 `json:"entry_price"`
+	EntryAt             string  `json:"entry_at"`
+	AccountEquity       float64 `json:"account_equity"`
+	EquityPrice         float64 `json:"equity_price"`
+	EquityAt            string  `json:"equity_at"`
+	MarginRate          float64 `json:"margin_rate"`
+	Fees                float64 `json:"fees"`
+	RiskThreshold       float64 `json:"risk_threshold"`
+	RolloverTradingDays int     `json:"rollover_trading_days"`
+	CreatedAt           string  `json:"created_at,omitempty"`
+	UpdatedAt           string  `json:"updated_at,omitempty"`
+}
+
+// Input 描述页面保存持仓时允许修改的字段。
+type Input struct {
+	ContractCode        string  `json:"contract_code"`
+	Lots                int     `json:"lots"`
+	EntryPrice          float64 `json:"entry_price"`
+	EntryAt             string  `json:"entry_at"`
+	AccountEquity       float64 `json:"account_equity"`
+	EquityPrice         float64 `json:"equity_price"`
+	EquityAt            string  `json:"equity_at"`
+	MarginRate          float64 `json:"margin_rate"`
+	Fees                float64 `json:"fees"`
+	RiskThreshold       float64 `json:"risk_threshold"`
+	RolloverTradingDays int     `json:"rollover_trading_days"`
+}
+
+// Metrics 描述页面和每日任务共用的风险与收益结果。
+type Metrics struct {
+	Multiplier          float64 `json:"multiplier"`
+	Notional            float64 `json:"notional"`
+	Margin              float64 `json:"margin"`
+	Equity              float64 `json:"equity"`
+	Available           float64 `json:"available"`
+	RiskDegree          float64 `json:"risk_degree"`
+	RiskThreshold       float64 `json:"risk_threshold"`
+	RiskThresholdPrice  float64 `json:"risk_threshold_price"`
+	LiquidationPrice    float64 `json:"liquidation_price"`
+	PnL                 float64 `json:"pnl"`
+	NetPnL              float64 `json:"net_pnl"`
+	ReturnOnMargin      float64 `json:"return_on_margin"`
+	HoldingDays         int     `json:"holding_days"`
+	ExpiryDate          string  `json:"expiry_date"`
+	DaysToExpiry        int     `json:"days_to_expiry"`
+	TradingDaysToExpiry int     `json:"trading_days_to_expiry"`
+	Basis               float64 `json:"basis"`
+	BasisRate           float64 `json:"basis_rate"`
+	AnnualizedDiscount  float64 `json:"annualized_discount"`
+}
+
+// Overview 描述页面一次性读取的持仓、行情和计算结果。
+type Overview struct {
+	Position   *Position              `json:"position,omitempty"`
+	Quote      *client.EastmoneyQuote `json:"quote,omitempty"`
+	Spot       *client.EastmoneyQuote `json:"spot,omitempty"`
+	SpotError  string                 `json:"spot_error,omitempty"`
+	QuoteError string                 `json:"quote_error,omitempty"`
+	Metrics    *Metrics               `json:"metrics,omitempty"`
+}
+
+// Alert 描述一次需要发送的微信提醒。
+type Alert struct {
+	Title []string
+	Body  string
+}
+
+// CheckResult 描述每日风险或移仓检查的结果。
+type CheckResult struct {
+	Message string
+	Alert   *Alert
+}
+
+// ParseEntryTime 解析页面提交的开仓和权益时间。
+func ParseEntryTime(value string) (time.Time, error) {
+	value = strings.TrimSpace(value)
+	layouts := []string{
+		time.RFC3339,
+		"2006-01-02T15:04",
+		"2006-01-02 15:04:05",
+		"2006-01-02 15:04",
+		"2006-01-02",
+	}
+	for _, layout := range layouts {
+		if parsed, err := time.ParseInLocation(layout, value, timezone.Shanghai); err == nil {
+			return parsed, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("时间格式无效: %s", value)
+}

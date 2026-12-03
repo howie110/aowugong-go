@@ -11,6 +11,7 @@ import (
 
 	"github.com/howiedata/aowugong-go/internal/finance/articleanalysis"
 	financedata "github.com/howiedata/aowugong-go/internal/finance/data"
+	"github.com/howiedata/aowugong-go/internal/finance/futures"
 	"github.com/howiedata/aowugong-go/internal/githubbackup"
 	"github.com/howiedata/aowugong-go/internal/monitoring"
 	"github.com/howiedata/aowugong-go/internal/notification"
@@ -40,6 +41,12 @@ type SubscriptionLister interface {
 	ListActive(ctx context.Context) ([]subscription.Record, error)
 }
 
+// FuturesChecker 定义股指期货风险和移仓检查入口。
+type FuturesChecker interface {
+	CheckRisk(ctx context.Context) (futures.CheckResult, error)
+	CheckRollover(ctx context.Context) (futures.CheckResult, error)
+}
+
 // NotificationSender 定义业务任务需要的统一文本通知入口。
 type NotificationSender interface {
 	Text(ctx context.Context, titleParts []string, body string) error
@@ -65,6 +72,7 @@ type Dependencies struct {
 	Articles          ArticleSyncer
 	Monitoring        Monitor
 	Subscriptions     SubscriptionLister
+	Futures           FuturesChecker
 	Notification      NotificationSender
 	GitHubBackup      GitHubCodeBackuper
 	VaultwardenBackup VaultwardenBackupMailer
@@ -120,6 +128,20 @@ func RegisterAll(registry *scheduler.Registry, dependencies Dependencies) error 
 			Category: notification.CategoryBackup,
 			Schedule: "0 5 * * 0", Timeout: 30 * time.Minute, Run: taskSet.emailVaultwardenBackup,
 		})
+	}
+	if dependencies.Futures != nil {
+		definitions = append(definitions,
+			scheduler.Definition{
+				Name: "check_futures_risk", Description: "检查股指期货保证金风险",
+				Category: notification.CategoryMonitor, FailureTitle: "期货风险检查",
+				Schedule: "10 15 * * 1-5", Timeout: 2 * time.Minute, Run: taskSet.checkFuturesRisk,
+			},
+			scheduler.Definition{
+				Name: "check_futures_rollover", Description: "检查股指期货移仓准备窗口",
+				Category: notification.CategoryMonitor, FailureTitle: "期货移仓检查",
+				Schedule: "0 9 * * 1-5", Timeout: time.Minute, Run: taskSet.checkFuturesRollover,
+			},
+		)
 	}
 	for _, definition := range definitions {
 		if err := registry.Register(definition); err != nil {
@@ -189,6 +211,42 @@ func (t *tasks) rebuildInvestmentSignalGroups(ctx context.Context) (string, erro
 		return message, fmt.Errorf("投资信号概念组重建未应用")
 	}
 	return message, nil
+}
+
+// checkFuturesRisk 检查保证金风险并发送达到阈值的微信提醒。
+// 输入：ctx 是任务超时上下文。
+// 输出：返回检查摘要；行情、数据库或通知失败时返回错误。
+// 副作用：读取期货行情并写入提醒状态，命中阈值时发送微信。
+func (t *tasks) checkFuturesRisk(ctx context.Context) (string, error) {
+	// 1. 业务服务负责计算和当天去重，任务层只负责发送。
+	result, err := t.dependencies.Futures.CheckRisk(ctx)
+	if err != nil {
+		return "", fmt.Errorf("检查期货保证金风险: %w", err)
+	}
+	if result.Alert != nil {
+		if err := t.dependencies.Notification.Text(ctx, result.Alert.Title, result.Alert.Body); err != nil {
+			return result.Message, fmt.Errorf("发送期货风险提醒: %w", err)
+		}
+	}
+	return result.Message, nil
+}
+
+// checkFuturesRollover 检查移仓窗口并发送达到准备日数的微信提醒。
+// 输入：ctx 是任务超时上下文。
+// 输出：返回检查摘要；数据库或通知失败时返回错误。
+// 副作用：读取交易日历并写入提醒状态，进入窗口时发送微信。
+func (t *tasks) checkFuturesRollover(ctx context.Context) (string, error) {
+	// 1. 业务服务负责交易日计算和当天去重，任务层只负责发送。
+	result, err := t.dependencies.Futures.CheckRollover(ctx)
+	if err != nil {
+		return "", fmt.Errorf("检查期货移仓窗口: %w", err)
+	}
+	if result.Alert != nil {
+		if err := t.dependencies.Notification.Text(ctx, result.Alert.Title, result.Alert.Body); err != nil {
+			return result.Message, fmt.Errorf("发送期货移仓提醒: %w", err)
+		}
+	}
+	return result.Message, nil
 }
 
 // checkServiceMonitors 探测当前全部服务并持久化结果。

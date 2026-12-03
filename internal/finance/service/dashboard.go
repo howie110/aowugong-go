@@ -18,6 +18,7 @@ type DashboardOptions struct {
 	SchedulerEnabled         bool
 	GitHubBackupEnabled      bool
 	VaultwardenBackupEnabled bool
+	FuturesEnabled           bool
 	RealTradeEnabled         bool
 	QMTConfigured            bool
 	BinanceConfigured        bool
@@ -203,7 +204,7 @@ func (s *DashboardService) DataSummary(ctx context.Context) (DataPage, error) {
 
 // JobsSummary 返回 Go 进程内注册的固定任务频率。
 // 输入：无。
-// 输出：返回七项任务、统一执行入口和失败通知状态。
+// 输出：返回固定任务、可选备份任务和统一执行入口状态。
 // 副作用：无。
 func (s *DashboardService) JobsSummary() JobsPage {
 	// 1. 根据调度器和企业微信配置生成运行状态。
@@ -228,6 +229,12 @@ func (s *DashboardService) JobsSummary() JobsPage {
 	}
 	if s.options.VaultwardenBackupEnabled {
 		jobs = append(jobs, Item{Name: "email_vaultwarden_backup", Schedule: "0 5 * * 0", Description: "邮件发送 Vaultwarden 加密备份", Command: "scheduler.Run(email_vaultwarden_backup)", Status: jobStatus})
+	}
+	if s.options.FuturesEnabled {
+		jobs = append(jobs,
+			Item{Name: "check_futures_risk", Schedule: "10 15 * * 1-5", Description: "检查股指期货保证金风险", Command: "scheduler.Run(check_futures_risk)", Status: jobStatus},
+			Item{Name: "check_futures_rollover", Schedule: "0 9 * * 1-5", Description: "检查股指期货移仓准备窗口", Command: "scheduler.Run(check_futures_rollover)", Status: jobStatus},
+		)
 	}
 
 	// 3. 返回与任务注册表保持一致的任务清单和通知状态。

@@ -23,8 +23,8 @@ const analyst = {
 const guest = { id: 3, username: "guest", roles: ["investor"], permissions: [] };
 
 test("管理员可以访问全部页面", () => {
-  assert.deepEqual([...adminOnlyPages].sort(), ["analytics", "chatArchive", "receiptSplit", "trajectory"]);
-  for (const page of ["overview", "trajectory", "chatArchive", "analytics", "receiptSplit"]) {
+  assert.deepEqual([...adminOnlyPages].sort(), ["analytics", "chatArchive", "futures", "receiptSplit", "trajectory"]);
+  for (const page of ["overview", "trajectory", "chatArchive", "analytics", "receiptSplit", "futures"]) {
     assert.equal(canAccessPage(admin, page), true);
   }
 });

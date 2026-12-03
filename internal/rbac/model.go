@@ -10,6 +10,7 @@ const (
 	PermissionBlogStatus             = "blog.status.manage"
 	PermissionWeread                 = "page:weread"
 	PermissionFinancePositions       = "page:finance:positions"
+	PermissionFinanceFutures         = "page:finance:futures"
 	PermissionFinanceStockAnalysis   = "page:finance:stock_analysis"
 	PermissionFinanceArticleFetch    = "page:finance:article_fetch"
 	PermissionFinanceArticleAnalysis = "page:finance:article_analysis"
@@ -70,6 +71,7 @@ var DefaultPermissions = []Permission{
 	{Code: PermissionFinanceOverview, Name: "控制台", Group: "finance", Description: "查看 finance 控制台总览。"},
 	{Code: PermissionWeread, Name: "微信读书", Group: "weread", Description: "查看微信读书看板。"},
 	{Code: PermissionFinancePositions, Name: "股票仓位导入", Group: "finance", Description: "查看和上传股票仓位导入记录。"},
+	{Code: PermissionFinanceFutures, Name: "股指期货", Group: "finance", Description: "查看和维护股指期货持仓、保证金风险和移仓提醒。"},
 	{Code: PermissionFinanceStockAnalysis, Name: "股票仓位分析", Group: "finance", Description: "查看股票仓位分析页面。"},
 	{Code: PermissionFinanceArticleFetch, Name: "投资文章抓取", Group: "finance", Description: "查看信息源，并抓取、分析投资文章。"},
 	{Code: PermissionFinanceArticleAnalysis, Name: "投资文章分析", Group: "finance", Description: "查看投资文章的信号和短期市场统计。"},

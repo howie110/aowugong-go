@@ -11,6 +11,7 @@ import (
 	"github.com/howiedata/aowugong-go/internal/auth"
 	"github.com/howiedata/aowugong-go/internal/blog"
 	"github.com/howiedata/aowugong-go/internal/finance/articleanalysis"
+	"github.com/howiedata/aowugong-go/internal/finance/futures"
 	"github.com/howiedata/aowugong-go/internal/finance/position"
 	financeservice "github.com/howiedata/aowugong-go/internal/finance/service"
 	"github.com/howiedata/aowugong-go/internal/finance/stockanalysis"
@@ -51,6 +52,7 @@ type Dependencies struct {
 	Monitoring              *monitoring.Service
 	Finance                 *financeservice.DashboardService
 	Position                *position.Service
+	Futures                 *futures.Service
 	StockAnalysis           *stockanalysis.Service
 	ArticleAnalysis         *articleanalysis.Service
 	Jobs                    *scheduler.Registry
@@ -130,6 +132,9 @@ func NewRouter(deps Dependencies) http.Handler {
 	}
 	if deps.Auth != nil && deps.RBAC != nil && deps.Position != nil {
 		registerPositionRoutes(api, deps.Auth, deps.RBAC, deps.Position)
+	}
+	if deps.Auth != nil && deps.RBAC != nil && deps.Futures != nil {
+		registerFuturesRoutes(api, deps.Auth, deps.RBAC, deps.Futures)
 	}
 	if deps.Auth != nil && deps.RBAC != nil && deps.StockAnalysis != nil {
 		registerStockAnalysisRoutes(api, deps.Auth, deps.RBAC, deps.StockAnalysis)

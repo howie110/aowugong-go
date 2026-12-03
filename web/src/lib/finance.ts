@@ -5,6 +5,7 @@ export type FinancePageKey =
   | "blogStatus"
   | "weread"
   | "positions"
+  | "futures"
   | "stockAnalysis"
   | "articleFetch"
   | "articleAnalysis"
@@ -76,6 +77,7 @@ export const pagePermissionMap: Record<FinancePageKey, string> = {
   blogStatus: "blog.status.manage",
   weread: "page:weread",
   positions: "page:finance:positions",
+  futures: "page:finance:futures",
   stockAnalysis: "page:finance:stock_analysis",
   articleFetch: "page:finance:article_fetch",
   articleAnalysis: "page:finance:article_analysis",
@@ -115,6 +117,10 @@ export const pageMetaMap: Record<FinancePageKey, { title: string; description: s
   positions: {
     title: "股票仓位导入",
     description: "上传同花顺仓位截图，只展示导入记录。",
+  },
+  futures: {
+    title: "股指期货",
+    description: "记录 IC 持仓，查看保证金风险、基差和移仓窗口。",
   },
   stockAnalysis: {
     title: "股票仓位分析",
@@ -201,6 +207,7 @@ const pagePaths: Record<FinancePageKey, string> = {
   blogStatus: "/work/content/status",
   weread: "/weread",
   positions: "/positions",
+  futures: "/futures",
   stockAnalysis: "/stock-analysis",
   articleFetch: "/article-fetch",
   articleAnalysis: "/article-analysis",

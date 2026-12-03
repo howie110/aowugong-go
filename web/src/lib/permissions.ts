@@ -46,6 +46,7 @@ export const adminOnlyPages = new Set<FinancePageKey>([
   "chatArchive",
   "analytics",
   "receiptSplit",
+  "futures",
 ]);
 
 /** canAccessPage 判断用户是否可以访问指定工作台页面。 */
