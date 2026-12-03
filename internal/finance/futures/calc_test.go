@@ -12,7 +12,7 @@ func TestCalculateMatchesBrokerRiskDegree(t *testing.T) {
 	position := Position{
 		ContractCode: "IC2703", Lots: 1, EntryPrice: 6349.8,
 		EntryAt: "2026-12-01 10:38:22", AccountEquity: 507263,
-		EquityPrice: 6382.2, EquityAt: "2026-12-03 14:40:00",
+		EquityPrice: 6382.2, EquityAt: "2026-12-01 14:40:00",
 		MarginRate: 0.15, Fees: 31.84, RiskThreshold: 0.60,
 	}
 	quote := client.EastmoneyQuote{Price: 6382.2}
@@ -34,6 +34,9 @@ func TestCalculateMatchesBrokerRiskDegree(t *testing.T) {
 	if math.Abs(metrics.FeeRate-31.84/(6349.8*200)) > 1e-12 {
 		t.Errorf("fee rate = %.12f", metrics.FeeRate)
 	}
+	if math.Abs(metrics.FeeMultiple-1.09) > 0.01 {
+		t.Errorf("fee multiple = %.4f, want ~1.09", metrics.FeeMultiple)
+	}
 	if metrics.ExpiryDate != "2027-03-19" || metrics.TradingDaysToExpiry != 70 {
 		t.Errorf("expiry = %s trading days = %d", metrics.ExpiryDate, metrics.TradingDaysToExpiry)
 	}
@@ -46,7 +49,7 @@ func TestCalculateWorksWithoutSpot(t *testing.T) {
 	position := Position{
 		ContractCode: "IC2703", Lots: 1, EntryPrice: 6349.8,
 		EntryAt: "2026-12-01 10:38:22", AccountEquity: 507263,
-		EquityPrice: 6382.2, EquityAt: "2026-12-03 14:40:00",
+		EquityPrice: 6382.2, EquityAt: "2026-12-01 14:40:00",
 		MarginRate: 0.15, Fees: 31.84, RiskThreshold: 0.60,
 	}
 	now, _ := time.ParseInLocation("2006-01-02 15:04:05", "2026-12-03 14:40:00", time.FixedZone("CST", 8*3600))

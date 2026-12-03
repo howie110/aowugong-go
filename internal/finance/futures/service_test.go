@@ -75,7 +75,7 @@ func testPosition() Position {
 	return Position{
 		ID: 1, ContractCode: "IC2703", Lots: 1, EntryPrice: 6349.8,
 		EntryAt: "2026-12-01 10:38:22", AccountEquity: 507263,
-		EquityPrice: 6382.2, EquityAt: "2026-12-03 14:40:00",
+		EquityPrice: 6382.2, EquityAt: "2026-12-01 14:40:00",
 		MarginRate: 0.15, Fees: 31.84, RiskThreshold: 0.60, RolloverTradingDays: 10,
 	}
 }
@@ -157,7 +157,7 @@ func TestRollsIncludesFuturePlanAndInitialOpen(t *testing.T) {
 	if len(rows) != 2 || rows[0].Status != "planned" || rows[0].ToContract != "IC2706" {
 		t.Fatalf("rows = %+v", rows)
 	}
-	if rows[1].Status != "open" || rows[1].ToContract != "IC2703" || rows[1].ToPrice != 6349.8 {
+	if rows[1].Status != "open" || rows[1].ToContract != "IC2703" || rows[1].ToPrice != 6349.8 || rows[1].Equity != 507263 {
 		t.Fatalf("open row = %+v", rows[1])
 	}
 }

@@ -7,6 +7,9 @@ import (
 	"github.com/howiedata/aowugong-go/internal/client"
 )
 
+// exchangeFeeRate 是中金所股指期货开仓/平昨参考费率（0.23‱）。
+const exchangeFeeRate = 0.000023
+
 // Calculate 按持仓、最新行情和现货计算保证金风险及收益指标。
 // 输入：position 是持仓参数，quote 是期货行情，spot 是中证500现货，now 是计算时点。
 // 输出：返回页面和提醒共用的指标；持仓或行情无效时返回错误。
@@ -46,10 +49,7 @@ func Calculate(position Position, quote client.EastmoneyQuote, spot client.Eastm
 	if margin > 0 {
 		returnOnMargin = netPnL / margin
 	}
-	feeRate := 0.0
-	if base := position.EntryPrice * multiplier * units; base > 0 {
-		feeRate = position.Fees / base
-	}
+	feeRate, feeMultiple := feeStats(position)
 	entryAt, err := ParseEntryTime(position.EntryAt)
 	if err != nil {
 		return Metrics{}, err
@@ -104,6 +104,7 @@ func Calculate(position Position, quote client.EastmoneyQuote, spot client.Eastm
 		NetPnL:              netPnL,
 		ReturnOnMargin:      returnOnMargin,
 		FeeRate:             feeRate,
+		FeeMultiple:         feeMultiple,
 		HoldingDays:         holdingDays,
 		ExpiryDate:          expiry.Format("2006-01-02"),
 		DaysToExpiry:        daysToExpiry,
@@ -112,4 +113,22 @@ func Calculate(position Position, quote client.EastmoneyQuote, spot client.Eastm
 		BasisRate:           basisRate,
 		AnnualizedDiscount:  annualizedDiscount,
 	}, nil
+}
+
+func feeStats(position Position) (float64, float64) {
+	// 1. 以开仓名义价值反推实际费率，再换算为交易所费率的倍数。
+	multiplier, err := ContractMultiplier(position.ContractCode)
+	if err != nil || position.EntryPrice <= 0 || position.Lots <= 0 {
+		return 0, 0
+	}
+	base := position.EntryPrice * multiplier * float64(position.Lots)
+	if base <= 0 {
+		return 0, 0
+	}
+	rate := position.Fees / base
+	multiple := 0.0
+	if exchangeFeeRate > 0 {
+		multiple = rate / exchangeFeeRate
+	}
+	return rate, multiple
 }

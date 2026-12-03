@@ -16,7 +16,7 @@ func TestRepositoryReadsActivePositionAndAlertState(t *testing.T) {
 		contract_code, lots, entry_price, entry_at, account_equity, equity_price, equity_at,
 		margin_rate, fees, risk_threshold, rollover_trading_days, is_active
 	) VALUES ('IC2703', 1, 6349.8, '2026-12-01 10:38:22', 507263, 6382.2,
-		'2026-12-03 14:40:00', 0.15, 31.84, 0.60, 10, 1)`)
+		'2026-12-01 14:40:00', 0.15, 31.84, 0.60, 10, 1)`)
 	if err != nil {
 		t.Fatal(err)
 	}

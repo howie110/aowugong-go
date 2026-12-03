@@ -43,6 +43,7 @@ type Metrics struct {
 	NetPnL              float64 `json:"net_pnl"`
 	ReturnOnMargin      float64 `json:"return_on_margin"`
 	FeeRate             float64 `json:"fee_rate"`
+	FeeMultiple         float64 `json:"fee_multiple"`
 	HoldingDays         int     `json:"holding_days"`
 	ExpiryDate          string  `json:"expiry_date"`
 	DaysToExpiry        int     `json:"days_to_expiry"`
@@ -54,13 +55,15 @@ type Metrics struct {
 
 // Overview 描述页面一次性读取的持仓、行情和计算结果。
 type Overview struct {
-	Position   *Position              `json:"position,omitempty"`
-	BrokerName string                 `json:"broker_name,omitempty"`
-	Quote      *client.EastmoneyQuote `json:"quote,omitempty"`
-	Spot       *client.EastmoneyQuote `json:"spot,omitempty"`
-	SpotError  string                 `json:"spot_error,omitempty"`
-	QuoteError string                 `json:"quote_error,omitempty"`
-	Metrics    *Metrics               `json:"metrics,omitempty"`
+	Position    *Position              `json:"position,omitempty"`
+	BrokerName  string                 `json:"broker_name,omitempty"`
+	FeeRate     float64                `json:"fee_rate"`
+	FeeMultiple float64                `json:"fee_multiple"`
+	Quote       *client.EastmoneyQuote `json:"quote,omitempty"`
+	Spot        *client.EastmoneyQuote `json:"spot,omitempty"`
+	SpotError   string                 `json:"spot_error,omitempty"`
+	QuoteError  string                 `json:"quote_error,omitempty"`
+	Metrics     *Metrics               `json:"metrics,omitempty"`
 }
 
 // Snapshot 描述某个交易日保存的风险和收益结果。

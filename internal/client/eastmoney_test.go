@@ -54,3 +54,28 @@ func TestEastmoneyClientRejectsEmptyData(t *testing.T) {
 		t.Fatal("expected error")
 	}
 }
+
+func TestEastmoneyClientFallsBackToSecondHost(t *testing.T) {
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hijacker, ok := w.(http.Hijacker)
+		if !ok {
+			t.Fatal("hijacker unavailable")
+		}
+		connection, _, err := hijacker.Hijack()
+		if err == nil {
+			_ = connection.Close()
+		}
+	}))
+	defer bad.Close()
+	good := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"rc":0,"data":{"f43":63820,"f57":"IC2703","f58":"中证500股指2703","f60":63380,"f86":1796361600,"f169":440,"f170":69}}`))
+	}))
+	defer good.Close()
+	quote, err := NewEastmoneyClientWithBaseURLs([]string{bad.URL, good.URL}, nil).FuturesQuote(context.Background(), "IC2703")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if quote.Price != 6382 {
+		t.Fatalf("quote = %+v", quote)
+	}
+}

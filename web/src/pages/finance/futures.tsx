@@ -108,7 +108,7 @@ export function FuturesPage() {
         <CardContent className="grid gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
           <InfoRow label="期货公司" value={overview?.broker_name || "-"} />
           <InfoRow label="保证金率" value={formatPercent(position.margin_rate)} />
-          <InfoRow label="手续费率" value={formatRate(overview?.metrics?.fee_rate)} />
+          <InfoRow label="手续费率" value={formatFeeMultiple(overview?.fee_multiple)} />
           <InfoRow label="风险阈值" value={formatPercent(position.risk_threshold)} />
           <InfoRow label="移仓准备" value={`${position.rollover_trading_days} 个交易日`} />
         </CardContent>
@@ -251,8 +251,8 @@ function formatPercent(value?: number) {
   return `${((value ?? 0) * 100).toFixed(2)}%`;
 }
 
-function formatRate(value?: number) {
-  return `${((value ?? 0) * 100).toFixed(4)}%`;
+function formatFeeMultiple(value?: number) {
+  return value && value > 0 ? `${value.toFixed(2)} 倍交易所` : "-";
 }
 
 function valueClass(value: number) {

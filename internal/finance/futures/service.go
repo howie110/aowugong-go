@@ -180,7 +180,7 @@ func (s *Service) Rolls(ctx context.Context) ([]Roll, error) {
 		rows = append(rows, Roll{
 			Lots: position.Lots, FromContract: "-", ToContract: position.ContractCode,
 			ExecutedDate: entryAt.Format(time.DateOnly), ToPrice: position.EntryPrice,
-			Fees: position.Fees, Equity: currentEquity, Status: "open", Note: "初始开仓",
+			Fees: position.Fees, Equity: position.AccountEquity, Status: "open", Note: "初始开仓",
 		})
 	} else {
 		for index := range history {
@@ -298,16 +298,19 @@ func (s *Service) CheckRollover(ctx context.Context) (CheckResult, error) {
 }
 
 func (s *Service) overviewForPosition(ctx context.Context, position Position) (Overview, error) {
+	// 0. 费率只依赖持仓参数，即使行情失败也返回。
+	feeRate, feeMultiple := feeStats(position)
+
 	// 1. 期货行情是风险计算的必需数据；行情失败时保留持仓，让页面可以显式提示。
 	quote, err := s.quotes.FuturesQuote(ctx, position.ContractCode)
 	if err != nil {
-		return Overview{Position: &position, BrokerName: defaultBrokerName, QuoteError: err.Error()}, nil
+		return Overview{Position: &position, BrokerName: defaultBrokerName, FeeRate: feeRate, FeeMultiple: feeMultiple, QuoteError: err.Error()}, nil
 	}
 
 	// 2. 中证500只用于基差和贴水展示，失败时保留风险计算结果。
 	spot, spotErr := s.quotes.IndexQuote(ctx, csi500Code)
 	var spotValue client.EastmoneyQuote
-	overview := Overview{Position: &position, BrokerName: defaultBrokerName, Quote: &quote}
+	overview := Overview{Position: &position, BrokerName: defaultBrokerName, FeeRate: feeRate, FeeMultiple: feeMultiple, Quote: &quote}
 	if spotErr != nil {
 		overview.SpotError = spotErr.Error()
 	} else {
