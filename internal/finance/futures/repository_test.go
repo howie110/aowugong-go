@@ -13,9 +13,9 @@ func TestRepositoryReadsActivePositionAndAlertState(t *testing.T) {
 	ctx := context.Background()
 	db := testdatabase.Open(t)
 	_, err := db.ExecContext(ctx, `INSERT INTO finance_futures_position(
-		contract_code, lots, entry_price, entry_at, account_equity, equity_price, equity_at,
+		contract_code, lots, entry_price, entry_at, account_equity, initial_equity, equity_price, equity_at,
 		margin_rate, fees, risk_threshold, rollover_trading_days, is_active
-	) VALUES ('IC2703', 1, 6349.8, '2026-12-01 10:38:22', 507263, 6382.2,
+	) VALUES ('IC2703', 1, 6349.8, '2026-12-01 10:38:22', 507263, 500935.76, 6382.2,
 		'2026-12-01 14:40:00', 0.15, 31.84, 0.60, 10, 1)`)
 	if err != nil {
 		t.Fatal(err)
@@ -28,7 +28,7 @@ func TestRepositoryReadsActivePositionAndAlertState(t *testing.T) {
 	if active.ID == 0 || active.ContractCode != "IC2703" || active.Lots != 1 {
 		t.Fatalf("active = %+v", active)
 	}
-	if active.EntryPrice != 6349.8 || active.RiskThreshold != 0.60 {
+	if active.EntryPrice != 6349.8 || active.InitialEquity != 500935.76 || active.RiskThreshold != 0.60 {
 		t.Fatalf("active = %+v", active)
 	}
 

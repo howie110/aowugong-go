@@ -22,7 +22,7 @@ func NewRepository(db *sql.DB) *Repository {
 	return &Repository{db: db}
 }
 
-const positionColumns = `id,contract_code,lots,entry_price,entry_at,account_equity,equity_price,equity_at,
+const positionColumns = `id,contract_code,lots,entry_price,entry_at,account_equity,initial_equity,equity_price,equity_at,
 	margin_rate,fees,risk_threshold,rollover_trading_days,created_at,updated_at`
 
 // Active 读取当前唯一启用中的持仓。
@@ -35,7 +35,7 @@ func (r *Repository) Active(ctx context.Context) (Position, error) {
 	err := r.db.QueryRowContext(ctx, `SELECT `+positionColumns+`
 		FROM finance_futures_position WHERE is_active = 1 ORDER BY id DESC LIMIT 1`).Scan(
 		&item.ID, &item.ContractCode, &item.Lots, &item.EntryPrice, &item.EntryAt,
-		&item.AccountEquity, &item.EquityPrice, &item.EquityAt, &item.MarginRate,
+		&item.AccountEquity, &item.InitialEquity, &item.EquityPrice, &item.EquityAt, &item.MarginRate,
 		&item.Fees, &item.RiskThreshold, &item.RolloverTradingDays, &item.CreatedAt, &item.UpdatedAt,
 	)
 	if err != nil {

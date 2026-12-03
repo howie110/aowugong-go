@@ -18,6 +18,7 @@ export type FuturesPosition = {
   entry_price: number;
   entry_at: string;
   account_equity: number;
+  initial_equity: number;
   equity_price: number;
   equity_at: string;
   margin_rate: number;
@@ -43,6 +44,7 @@ export type FuturesMetrics = {
   return_on_margin: number;
   fee_rate: number;
   fee_multiple: number;
+  annualized_return: number;
   holding_days: number;
   expiry_date: string;
   days_to_expiry: number;
@@ -102,6 +104,9 @@ export type FuturesRoll = {
   spread: number;
   fees: number;
   equity: number;
+  pnl: number;
+  net_pnl: number;
+  return_on_margin: number;
   status: string;
   note?: string;
 };

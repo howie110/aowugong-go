@@ -58,6 +58,10 @@ func Calculate(position Position, quote client.EastmoneyQuote, spot client.Eastm
 	if holdingDays < 0 {
 		holdingDays = 0
 	}
+	annualizedReturn := 0.0
+	if holdingDays > 0 && margin > 0 {
+		annualizedReturn = returnOnMargin * 365 / float64(holdingDays)
+	}
 	expiry, err := ContractExpiry(position.ContractCode)
 	if err != nil {
 		return Metrics{}, err
@@ -105,6 +109,7 @@ func Calculate(position Position, quote client.EastmoneyQuote, spot client.Eastm
 		ReturnOnMargin:      returnOnMargin,
 		FeeRate:             feeRate,
 		FeeMultiple:         feeMultiple,
+		AnnualizedReturn:    annualizedReturn,
 		HoldingDays:         holdingDays,
 		ExpiryDate:          expiry.Format("2006-01-02"),
 		DaysToExpiry:        daysToExpiry,

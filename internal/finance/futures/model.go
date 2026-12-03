@@ -18,6 +18,7 @@ type Position struct {
 	EntryPrice          float64 `json:"entry_price"`
 	EntryAt             string  `json:"entry_at"`
 	AccountEquity       float64 `json:"account_equity"`
+	InitialEquity       float64 `json:"initial_equity"`
 	EquityPrice         float64 `json:"equity_price"`
 	EquityAt            string  `json:"equity_at"`
 	MarginRate          float64 `json:"margin_rate"`
@@ -44,6 +45,7 @@ type Metrics struct {
 	ReturnOnMargin      float64 `json:"return_on_margin"`
 	FeeRate             float64 `json:"fee_rate"`
 	FeeMultiple         float64 `json:"fee_multiple"`
+	AnnualizedReturn    float64 `json:"annualized_return"`
 	HoldingDays         int     `json:"holding_days"`
 	ExpiryDate          string  `json:"expiry_date"`
 	DaysToExpiry        int     `json:"days_to_expiry"`
@@ -96,19 +98,22 @@ type SnapshotPage struct {
 
 // Roll 描述一次历史移仓或当前持仓的未来移仓计划。
 type Roll struct {
-	ID           int64   `json:"id"`
-	Lots         int     `json:"lots"`
-	FromContract string  `json:"from_contract"`
-	ToContract   string  `json:"to_contract"`
-	PlannedDate  string  `json:"planned_date,omitempty"`
-	ExecutedDate string  `json:"executed_date,omitempty"`
-	FromPrice    float64 `json:"from_price"`
-	ToPrice      float64 `json:"to_price"`
-	Spread       float64 `json:"spread"`
-	Fees         float64 `json:"fees"`
-	Equity       float64 `json:"equity"`
-	Status       string  `json:"status"`
-	Note         string  `json:"note,omitempty"`
+	ID             int64   `json:"id"`
+	Lots           int     `json:"lots"`
+	FromContract   string  `json:"from_contract"`
+	ToContract     string  `json:"to_contract"`
+	PlannedDate    string  `json:"planned_date,omitempty"`
+	ExecutedDate   string  `json:"executed_date,omitempty"`
+	FromPrice      float64 `json:"from_price"`
+	ToPrice        float64 `json:"to_price"`
+	Spread         float64 `json:"spread"`
+	Fees           float64 `json:"fees"`
+	Equity         float64 `json:"equity"`
+	PnL            float64 `json:"pnl"`
+	NetPnL         float64 `json:"net_pnl"`
+	ReturnOnMargin float64 `json:"return_on_margin"`
+	Status         string  `json:"status"`
+	Note           string  `json:"note,omitempty"`
 }
 
 // Alert 描述一次需要发送的微信提醒。

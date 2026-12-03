@@ -162,6 +162,16 @@ func (s *Service) Rolls(ctx context.Context) ([]Roll, error) {
 	if multiplier, err := ContractMultiplier(position.ContractCode); err == nil && fromPrice > 0 {
 		currentEquity += (fromPrice - position.EquityPrice) * multiplier * float64(position.Lots)
 	}
+	initialEquity := position.InitialEquity
+	if initialEquity <= 0 {
+		initialEquity = position.AccountEquity
+	}
+	var currentMetrics *Metrics
+	if fromErr == nil {
+		if calculated, err := Calculate(position, fromQuote, client.EastmoneyQuote{}, s.now(), tradingDays); err == nil {
+			currentMetrics = &calculated
+		}
+	}
 	feePerLot := position.Fees / float64(max(position.Lots, 1))
 	future := Roll{
 		Lots: position.Lots, FromContract: position.ContractCode, ToContract: next,
@@ -177,11 +187,17 @@ func (s *Service) Rolls(ctx context.Context) ([]Roll, error) {
 		if err != nil {
 			return nil, err
 		}
-		rows = append(rows, Roll{
+		open := Roll{
 			Lots: position.Lots, FromContract: "-", ToContract: position.ContractCode,
 			ExecutedDate: entryAt.Format(time.DateOnly), ToPrice: position.EntryPrice,
-			Fees: position.Fees, Equity: position.AccountEquity, Status: "open", Note: "初始开仓",
-		})
+			Fees: position.Fees, Equity: initialEquity, Status: "open", Note: "初始开仓",
+		}
+		if currentMetrics != nil {
+			open.PnL = currentMetrics.PnL
+			open.NetPnL = currentMetrics.NetPnL
+			open.ReturnOnMargin = currentMetrics.ReturnOnMargin
+		}
+		rows = append(rows, open)
 	} else {
 		for index := range history {
 			history[index].Lots = position.Lots
