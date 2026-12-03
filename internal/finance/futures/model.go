@@ -94,6 +94,7 @@ type SnapshotPage struct {
 // Roll 描述一次历史移仓或当前持仓的未来移仓计划。
 type Roll struct {
 	ID           int64   `json:"id"`
+	Lots         int     `json:"lots"`
 	FromContract string  `json:"from_contract"`
 	ToContract   string  `json:"to_contract"`
 	PlannedDate  string  `json:"planned_date,omitempty"`
@@ -102,6 +103,7 @@ type Roll struct {
 	ToPrice      float64 `json:"to_price"`
 	Spread       float64 `json:"spread"`
 	Fees         float64 `json:"fees"`
+	Equity       float64 `json:"equity"`
 	Status       string  `json:"status"`
 	Note         string  `json:"note,omitempty"`
 }

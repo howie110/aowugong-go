@@ -107,9 +107,6 @@ export function FuturesPage() {
         </CardHeader>
         <CardContent className="grid gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
           <InfoRow label="期货公司" value={overview?.broker_name || "-"} />
-          <InfoRow label="手数" value={`${position.lots} 手`} />
-          <InfoRow label="开仓价" value={`${formatNumber(position.entry_price)} 点`} />
-          <InfoRow label="账户权益" value={formatMoney(position.account_equity)} />
           <InfoRow label="保证金率" value={formatPercent(position.margin_rate)} />
           <InfoRow label="手续费率" value={formatRate(overview?.metrics?.fee_rate)} />
           <InfoRow label="风险阈值" value={formatPercent(position.risk_threshold)} />
@@ -171,6 +168,7 @@ export function FuturesPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>状态</TableHead>
+                <TableHead className="text-right">手数</TableHead>
                 <TableHead>从</TableHead>
                 <TableHead>到</TableHead>
                 <TableHead>计划/执行日</TableHead>
@@ -178,6 +176,7 @@ export function FuturesPage() {
                 <TableHead className="text-right">到价</TableHead>
                 <TableHead className="text-right">价差</TableHead>
                 <TableHead className="text-right">手续费</TableHead>
+                <TableHead className="text-right">账户权益</TableHead>
                 <TableHead>备注</TableHead>
               </TableRow>
             </TableHeader>
@@ -185,6 +184,7 @@ export function FuturesPage() {
               {rolls.length ? rolls.map((item, index) => (
                 <TableRow key={`${item.id}-${index}`}>
                   <TableCell><Badge variant={item.status === "planned" ? "secondary" : "outline"}>{rollStatusLabel(item.status)}</Badge></TableCell>
+                  <TableCell className="text-right tabular-nums">{item.lots} 手</TableCell>
                   <TableCell>{item.from_contract || "-"}</TableCell>
                   <TableCell>{item.to_contract}</TableCell>
                   <TableCell>{formatBeijingDate(item.executed_date || item.planned_date)}</TableCell>
@@ -192,9 +192,10 @@ export function FuturesPage() {
                   <TableCell className="text-right tabular-nums">{item.to_price ? formatNumber(item.to_price) : "-"}</TableCell>
                   <TableCell className="text-right tabular-nums">{item.spread ? formatSignedNumber(item.spread) : "-"}</TableCell>
                   <TableCell className="text-right tabular-nums">{item.fees ? formatMoney(item.fees) : "-"}</TableCell>
+                  <TableCell className="text-right tabular-nums">{item.equity ? formatMoney(item.equity) : "-"}</TableCell>
                   <TableCell className="text-muted-foreground">{item.note || "-"}</TableCell>
                 </TableRow>
-              )) : <EmptyRow colSpan={9} />}
+              )) : <EmptyRow colSpan={11} />}
             </TableBody>
           </Table>
         </CardContent>

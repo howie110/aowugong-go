@@ -149,9 +149,25 @@ func (s *Service) Rolls(ctx context.Context) ([]Roll, error) {
 		return nil, err
 	}
 	tradingDays, _ := s.tradingDaysToExpiry(ctx, position, s.now())
+	fromQuote, fromErr := s.quotes.FuturesQuote(ctx, position.ContractCode)
+	toQuote, toErr := s.quotes.FuturesQuote(ctx, next)
+	fromPrice, toPrice := 0.0, 0.0
+	if fromErr == nil {
+		fromPrice = fromQuote.Price
+	}
+	if toErr == nil {
+		toPrice = toQuote.Price
+	}
+	currentEquity := position.AccountEquity
+	if multiplier, err := ContractMultiplier(position.ContractCode); err == nil && fromPrice > 0 {
+		currentEquity += (fromPrice - position.EquityPrice) * multiplier * float64(position.Lots)
+	}
+	feePerLot := position.Fees / float64(max(position.Lots, 1))
 	future := Roll{
-		FromContract: position.ContractCode, ToContract: next,
-		PlannedDate: expiry.Format(time.DateOnly), Status: "planned",
+		Lots: position.Lots, FromContract: position.ContractCode, ToContract: next,
+		PlannedDate: expiry.Format(time.DateOnly), FromPrice: fromPrice, ToPrice: toPrice,
+		Spread: toPrice - fromPrice, Fees: feePerLot * 2 * float64(position.Lots),
+		Equity: currentEquity, Status: "planned",
 		Note: fmt.Sprintf("剩余 %d 个交易日，准备窗口 %d 个交易日", tradingDays, position.RolloverTradingDays),
 	}
 	rows := []Roll{future}
@@ -162,11 +178,14 @@ func (s *Service) Rolls(ctx context.Context) ([]Roll, error) {
 			return nil, err
 		}
 		rows = append(rows, Roll{
-			FromContract: "-", ToContract: position.ContractCode,
+			Lots: position.Lots, FromContract: "-", ToContract: position.ContractCode,
 			ExecutedDate: entryAt.Format(time.DateOnly), ToPrice: position.EntryPrice,
-			Status: "open", Note: "初始开仓",
+			Fees: position.Fees, Equity: currentEquity, Status: "open", Note: "初始开仓",
 		})
 	} else {
+		for index := range history {
+			history[index].Lots = position.Lots
+		}
 		rows = append(rows, history...)
 	}
 	return rows, nil

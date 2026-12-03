@@ -89,6 +89,7 @@ export type FuturesSnapshotPage = {
 
 export type FuturesRoll = {
   id: number;
+  lots: number;
   from_contract: string;
   to_contract: string;
   planned_date?: string;
@@ -97,6 +98,7 @@ export type FuturesRoll = {
   to_price: number;
   spread: number;
   fees: number;
+  equity: number;
   status: string;
   note?: string;
 };
