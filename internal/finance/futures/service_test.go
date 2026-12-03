@@ -145,6 +145,23 @@ func TestCheckRolloverOutsideWindowDoesNotAlert(t *testing.T) {
 	}
 }
 
+func TestRollsIncludesFuturePlanAndInitialOpen(t *testing.T) {
+	store := &fakeStore{position: testPosition(), has: true, alerts: map[string]bool{}, days: 70}
+	service := NewService(store, fakeQuotes{}, func() time.Time {
+		return time.Date(2026, 12, 3, 9, 0, 0, 0, time.FixedZone("CST", 8*3600))
+	})
+	rows, err := service.Rolls(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 || rows[0].Status != "planned" || rows[0].ToContract != "IC2706" {
+		t.Fatalf("rows = %+v", rows)
+	}
+	if rows[1].Status != "open" || rows[1].ToContract != "IC2703" || rows[1].ToPrice != 6349.8 {
+		t.Fatalf("open row = %+v", rows[1])
+	}
+}
+
 func TestOverviewKeepsRiskWhenSpotFails(t *testing.T) {
 	store := &fakeStore{position: testPosition(), has: true, alerts: map[string]bool{}, days: 70}
 	service := NewService(store, fakeQuotes{

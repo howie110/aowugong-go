@@ -31,6 +31,9 @@ func TestCalculateMatchesBrokerRiskDegree(t *testing.T) {
 	if math.Abs(metrics.PnL-6480) > 0.01 || math.Abs(metrics.NetPnL-6448.16) > 0.01 {
 		t.Errorf("pnl = %.2f net = %.2f", metrics.PnL, metrics.NetPnL)
 	}
+	if math.Abs(metrics.FeeRate-31.84/(6349.8*200)) > 1e-12 {
+		t.Errorf("fee rate = %.12f", metrics.FeeRate)
+	}
 	if metrics.ExpiryDate != "2027-03-19" || metrics.TradingDaysToExpiry != 70 {
 		t.Errorf("expiry = %s trading days = %d", metrics.ExpiryDate, metrics.TradingDaysToExpiry)
 	}

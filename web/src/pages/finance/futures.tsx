@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatBeijingDate, formatBeijingDateTime } from "@/lib/beijing-time";
+import { formatBeijingDate } from "@/lib/beijing-time";
 import {
   fetchFuturesRolls,
   fetchFuturesSnapshots,
@@ -21,10 +21,8 @@ const PAGE_SIZE = 5;
 export function FuturesPage() {
   const [overview, setOverview] = useState<FuturesOverview | null>(null);
   const [riskData, setRiskData] = useState<FuturesSnapshotPage | null>(null);
-  const [profitData, setProfitData] = useState<FuturesSnapshotPage | null>(null);
   const [rolls, setRolls] = useState<FuturesRoll[]>([]);
   const [riskPage, setRiskPage] = useState(1);
-  const [profitPage, setProfitPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,16 +35,13 @@ export function FuturesPage() {
     setError(null);
     try {
       setOverview(await refreshFuturesOverview());
-      const [risk, profit, rollRows] = await Promise.all([
-        fetchFuturesSnapshots(1, PAGE_SIZE),
+      const [risk, rollRows] = await Promise.all([
         fetchFuturesSnapshots(1, PAGE_SIZE),
         fetchFuturesRolls(),
       ]);
       setRiskData(risk);
-      setProfitData(profit);
       setRolls(rollRows);
       setRiskPage(1);
-      setProfitPage(1);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "读取股指期货数据失败");
     } finally {
@@ -60,15 +55,6 @@ export function FuturesPage() {
       setRiskData(await fetchFuturesSnapshots(page, PAGE_SIZE));
     } catch (pageError) {
       setError(pageError instanceof Error ? pageError.message : "读取风险快照失败");
-    }
-  }
-
-  async function changeProfitPage(page: number) {
-    setProfitPage(page);
-    try {
-      setProfitData(await fetchFuturesSnapshots(page, PAGE_SIZE));
-    } catch (pageError) {
-      setError(pageError instanceof Error ? pageError.message : "读取收益快照失败");
     }
   }
 
@@ -87,7 +73,6 @@ export function FuturesPage() {
   }
 
   const position = overview?.position;
-  const quote = overview?.quote;
 
   if (!position) {
     return (
@@ -108,14 +93,7 @@ export function FuturesPage() {
         </Alert>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline">{position.contract_code}</Badge>
-          <Badge variant="secondary">多 {position.lots} 手</Badge>
-          <span className="text-sm text-muted-foreground">
-            行情 {formatBeijingDateTime(quote?.quote_at, { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })}
-          </span>
-        </div>
+      <div className="flex justify-end">
         <Button type="button" variant="outline" size="sm" onClick={loadAll}>
           <RefreshCw className="h-4 w-4" />
           刷新
@@ -129,13 +107,11 @@ export function FuturesPage() {
         </CardHeader>
         <CardContent className="grid gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
           <InfoRow label="期货公司" value={overview?.broker_name || "-"} />
-          <InfoRow label="合约" value={position.contract_code} />
           <InfoRow label="手数" value={`${position.lots} 手`} />
           <InfoRow label="开仓价" value={`${formatNumber(position.entry_price)} 点`} />
-          <InfoRow label="开仓时间" value={formatBeijingDateTime(position.entry_at, { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })} />
           <InfoRow label="账户权益" value={formatMoney(position.account_equity)} />
           <InfoRow label="保证金率" value={formatPercent(position.margin_rate)} />
-          <InfoRow label="手续费" value={`${formatMoney(position.fees / Math.max(position.lots, 1))} 元/手`} />
+          <InfoRow label="手续费率" value={formatRate(overview?.metrics?.fee_rate)} />
           <InfoRow label="风险阈值" value={formatPercent(position.risk_threshold)} />
           <InfoRow label="移仓准备" value={`${position.rollover_trading_days} 个交易日`} />
         </CardContent>
@@ -157,6 +133,10 @@ export function FuturesPage() {
                 <TableHead className="text-right">风险度</TableHead>
                 <TableHead className="text-right">保证金</TableHead>
                 <TableHead className="text-right">动态权益</TableHead>
+                <TableHead className="text-right">浮动盈亏</TableHead>
+                <TableHead className="text-right">净盈亏</TableHead>
+                <TableHead className="text-right">收益率</TableHead>
+                <TableHead className="text-right">持有天数</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -166,11 +146,15 @@ export function FuturesPage() {
                   <TableCell className="text-right tabular-nums">{formatNumber(item.price)}</TableCell>
                   <TableCell className="text-right tabular-nums">{item.spot > 0 ? formatNumber(item.spot) : "-"}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatSignedNumber(item.basis)}</TableCell>
-                  <TableCell className={`text-right tabular-nums ${item.risk_degree >= position.risk_threshold ? "text-destructive" : ""}`}>{formatPercent(item.risk_degree)}</TableCell>
+                  <TableCell className={`text-right tabular-nums ${item.risk_degree >= position.risk_threshold ? "text-red-600" : "text-emerald-600"}`}>{formatPercent(item.risk_degree)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatMoney(item.margin)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatMoney(item.equity)}</TableCell>
+                  <TableCell className={`text-right tabular-nums ${valueClass(item.pnl)}`}>{formatSignedMoney(item.pnl)}</TableCell>
+                  <TableCell className={`text-right tabular-nums ${valueClass(item.net_pnl)}`}>{formatSignedMoney(item.net_pnl)}</TableCell>
+                  <TableCell className={`text-right tabular-nums ${valueClass(item.return_on_margin)}`}>{formatPercent(item.return_on_margin)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{item.holding_days} 天</TableCell>
                 </TableRow>
-              )) : <EmptyRow colSpan={7} />}
+              )) : <EmptyRow colSpan={11} />}
             </TableBody>
           </Table>
           <TablePager page={riskPage} total={riskData?.total ?? 0} onChange={changeRiskPage} />
@@ -190,6 +174,8 @@ export function FuturesPage() {
                 <TableHead>从</TableHead>
                 <TableHead>到</TableHead>
                 <TableHead>计划/执行日</TableHead>
+                <TableHead className="text-right">从价</TableHead>
+                <TableHead className="text-right">到价</TableHead>
                 <TableHead className="text-right">价差</TableHead>
                 <TableHead className="text-right">手续费</TableHead>
                 <TableHead>备注</TableHead>
@@ -198,51 +184,19 @@ export function FuturesPage() {
             <TableBody>
               {rolls.length ? rolls.map((item, index) => (
                 <TableRow key={`${item.id}-${index}`}>
-                  <TableCell><Badge variant={item.status === "planned" ? "secondary" : "outline"}>{item.status === "planned" ? "计划" : "已执行"}</Badge></TableCell>
-                  <TableCell>{item.from_contract}</TableCell>
+                  <TableCell><Badge variant={item.status === "planned" ? "secondary" : "outline"}>{rollStatusLabel(item.status)}</Badge></TableCell>
+                  <TableCell>{item.from_contract || "-"}</TableCell>
                   <TableCell>{item.to_contract}</TableCell>
                   <TableCell>{formatBeijingDate(item.executed_date || item.planned_date)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{item.from_price ? formatNumber(item.from_price) : "-"}</TableCell>
+                  <TableCell className="text-right tabular-nums">{item.to_price ? formatNumber(item.to_price) : "-"}</TableCell>
                   <TableCell className="text-right tabular-nums">{item.spread ? formatSignedNumber(item.spread) : "-"}</TableCell>
                   <TableCell className="text-right tabular-nums">{item.fees ? formatMoney(item.fees) : "-"}</TableCell>
                   <TableCell className="text-muted-foreground">{item.note || "-"}</TableCell>
                 </TableRow>
-              )) : <EmptyRow colSpan={7} />}
+              )) : <EmptyRow colSpan={9} />}
             </TableBody>
           </Table>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>收益统计</CardTitle>
-          <CardDescription>按交易日记录浮动盈亏和保证金收益率。</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>日期</TableHead>
-                <TableHead className="text-right">浮动盈亏</TableHead>
-                <TableHead className="text-right">净盈亏</TableHead>
-                <TableHead className="text-right">保证金收益率</TableHead>
-                <TableHead className="text-right">动态权益</TableHead>
-                <TableHead className="text-right">持有天数</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {profitData?.items.length ? profitData.items.map((item) => (
-                <TableRow key={item.id}>
-                  <TableCell>{formatBeijingDate(item.trade_date)}</TableCell>
-                  <TableCell className={`text-right tabular-nums ${item.pnl >= 0 ? "text-red-600" : "text-emerald-600"}`}>{formatSignedMoney(item.pnl)}</TableCell>
-                  <TableCell className={`text-right tabular-nums ${item.net_pnl >= 0 ? "text-red-600" : "text-emerald-600"}`}>{formatSignedMoney(item.net_pnl)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatPercent(item.return_on_margin)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatMoney(item.equity)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{item.holding_days} 天</TableCell>
-                </TableRow>
-              )) : <EmptyRow colSpan={6} />}
-            </TableBody>
-          </Table>
-          <TablePager page={profitPage} total={profitData?.total ?? 0} onChange={changeProfitPage} />
         </CardContent>
       </Card>
 
@@ -294,4 +248,19 @@ function formatSignedNumber(value: number) {
 
 function formatPercent(value?: number) {
   return `${((value ?? 0) * 100).toFixed(2)}%`;
+}
+
+function formatRate(value?: number) {
+  return `${((value ?? 0) * 100).toFixed(4)}%`;
+}
+
+function valueClass(value: number) {
+  return value >= 0 ? "text-red-600" : "text-emerald-600";
+}
+
+function rollStatusLabel(status: string) {
+  if (status === "planned") return "计划";
+  if (status === "open") return "开仓";
+  if (status === "done") return "已执行";
+  return status;
 }

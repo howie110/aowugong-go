@@ -42,6 +42,7 @@ type Metrics struct {
 	PnL                 float64 `json:"pnl"`
 	NetPnL              float64 `json:"net_pnl"`
 	ReturnOnMargin      float64 `json:"return_on_margin"`
+	FeeRate             float64 `json:"fee_rate"`
 	HoldingDays         int     `json:"holding_days"`
 	ExpiryDate          string  `json:"expiry_date"`
 	DaysToExpiry        int     `json:"days_to_expiry"`

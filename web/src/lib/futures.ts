@@ -41,6 +41,7 @@ export type FuturesMetrics = {
   pnl: number;
   net_pnl: number;
   return_on_margin: number;
+  fee_rate: number;
   holding_days: number;
   expiry_date: string;
   days_to_expiry: number;

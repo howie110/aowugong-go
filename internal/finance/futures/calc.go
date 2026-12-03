@@ -46,6 +46,10 @@ func Calculate(position Position, quote client.EastmoneyQuote, spot client.Eastm
 	if margin > 0 {
 		returnOnMargin = netPnL / margin
 	}
+	feeRate := 0.0
+	if base := position.EntryPrice * multiplier * units; base > 0 {
+		feeRate = position.Fees / base
+	}
 	entryAt, err := ParseEntryTime(position.EntryAt)
 	if err != nil {
 		return Metrics{}, err
@@ -99,6 +103,7 @@ func Calculate(position Position, quote client.EastmoneyQuote, spot client.Eastm
 		PnL:                 pnl,
 		NetPnL:              netPnL,
 		ReturnOnMargin:      returnOnMargin,
+		FeeRate:             feeRate,
 		HoldingDays:         holdingDays,
 		ExpiryDate:          expiry.Format("2006-01-02"),
 		DaysToExpiry:        daysToExpiry,

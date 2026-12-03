@@ -154,7 +154,22 @@ func (s *Service) Rolls(ctx context.Context) ([]Roll, error) {
 		PlannedDate: expiry.Format(time.DateOnly), Status: "planned",
 		Note: fmt.Sprintf("剩余 %d 个交易日，准备窗口 %d 个交易日", tradingDays, position.RolloverTradingDays),
 	}
-	return append([]Roll{future}, history...), nil
+	rows := []Roll{future}
+	if len(history) == 0 {
+		// 2. 没有历史移仓时，把当前持仓的首次开仓作为上一行。
+		entryAt, err := ParseEntryTime(position.EntryAt)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, Roll{
+			FromContract: "-", ToContract: position.ContractCode,
+			ExecutedDate: entryAt.Format(time.DateOnly), ToPrice: position.EntryPrice,
+			Status: "open", Note: "初始开仓",
+		})
+	} else {
+		rows = append(rows, history...)
+	}
+	return rows, nil
 }
 
 // CheckRisk 检查风险度是否达到阈值，并生成当天首次提醒。
