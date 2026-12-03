@@ -28,21 +28,6 @@ type Position struct {
 	UpdatedAt           string  `json:"updated_at,omitempty"`
 }
 
-// Input 描述页面保存持仓时允许修改的字段。
-type Input struct {
-	ContractCode        string  `json:"contract_code"`
-	Lots                int     `json:"lots"`
-	EntryPrice          float64 `json:"entry_price"`
-	EntryAt             string  `json:"entry_at"`
-	AccountEquity       float64 `json:"account_equity"`
-	EquityPrice         float64 `json:"equity_price"`
-	EquityAt            string  `json:"equity_at"`
-	MarginRate          float64 `json:"margin_rate"`
-	Fees                float64 `json:"fees"`
-	RiskThreshold       float64 `json:"risk_threshold"`
-	RolloverTradingDays int     `json:"rollover_trading_days"`
-}
-
 // Metrics 描述页面和每日任务共用的风险与收益结果。
 type Metrics struct {
 	Multiplier          float64 `json:"multiplier"`

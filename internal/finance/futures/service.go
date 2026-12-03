@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/howiedata/aowugong-go/internal/client"
@@ -22,7 +21,6 @@ const (
 // Store 定义期货服务需要的持仓、提醒和交易日历能力。
 type Store interface {
 	Active(ctx context.Context) (Position, error)
-	UpsertActive(ctx context.Context, input Input, now time.Time) (Position, error)
 	MarkAlert(ctx context.Context, positionID int64, alertType, day string, now time.Time) (bool, error)
 	IsTradingDay(ctx context.Context, date string) (bool, error)
 	TradingDaysBetween(ctx context.Context, from, to string) (int, error)
@@ -65,23 +63,6 @@ func (s *Service) Overview(ctx context.Context) (Overview, error) {
 	}
 	if err != nil {
 		return Overview{}, fmt.Errorf("读取期货持仓: %w", err)
-	}
-	return s.overviewForPosition(ctx, position)
-}
-
-// SavePosition 校验并保存当前持仓，再返回最新概览。
-// 输入：ctx 控制数据库和行情请求，input 是页面参数。
-// 输出：保存成功返回概览；参数、数据库或行情失败时返回错误。
-// 副作用：写入数据库并调用东方财富。
-func (s *Service) SavePosition(ctx context.Context, input Input, entryAt, equityAt string) (Overview, error) {
-	// 1. 规范化并校验页面参数后更新唯一启用持仓。
-	normalized, err := normalizeInput(input, entryAt, equityAt, s.now())
-	if err != nil {
-		return Overview{}, err
-	}
-	position, err := s.store.UpsertActive(ctx, normalized, s.now())
-	if err != nil {
-		return Overview{}, fmt.Errorf("保存期货持仓: %w", err)
 	}
 	return s.overviewForPosition(ctx, position)
 }
@@ -243,52 +224,4 @@ func (s *Service) tradingDaysToExpiry(ctx context.Context, position Position, no
 		return 0, fmt.Errorf("计算剩余交易日: %w", err)
 	}
 	return days, nil
-}
-
-func normalizeInput(input Input, entryAt, equityAt string, now time.Time) (Input, error) {
-	// 1. 合约、手数和价格必须满足当前业务范围。
-	input.ContractCode = strings.ToUpper(strings.TrimSpace(input.ContractCode))
-	if _, err := ContractMultiplier(input.ContractCode); err != nil {
-		return Input{}, err
-	}
-	if input.Lots < 1 || input.Lots > 100 {
-		return Input{}, fmt.Errorf("手数必须在 1 到 100 之间")
-	}
-	if input.EntryPrice <= 0 || input.AccountEquity <= 0 || input.EquityPrice <= 0 {
-		return Input{}, fmt.Errorf("开仓价、账户权益和权益基准价必须大于零")
-	}
-	if input.MarginRate <= 0 || input.MarginRate >= 1 {
-		return Input{}, fmt.Errorf("保证金率必须在 0 到 1 之间")
-	}
-	if input.RiskThreshold <= 0 || input.RiskThreshold >= 1 {
-		return Input{}, fmt.Errorf("风险阈值必须在 0 到 1 之间")
-	}
-	if input.RolloverTradingDays < 0 || input.RolloverTradingDays > 250 {
-		return Input{}, fmt.Errorf("移仓准备日数必须在 0 到 250 之间")
-	}
-	if input.Fees < 0 {
-		return Input{}, fmt.Errorf("手续费不能为负数")
-	}
-
-	// 2. 统一保存为上海时区的秒级文本，避免页面时区差异。
-	if strings.TrimSpace(entryAt) == "" {
-		entryAt = input.EntryAt
-	}
-	entryTime, err := ParseEntryTime(entryAt)
-	if err != nil {
-		return Input{}, fmt.Errorf("开仓时间: %w", err)
-	}
-	if strings.TrimSpace(equityAt) == "" {
-		equityAt = input.EquityAt
-	}
-	if strings.TrimSpace(equityAt) == "" {
-		equityAt = now.Format("2006-01-02 15:04:05")
-	}
-	equityTime, err := ParseEntryTime(equityAt)
-	if err != nil {
-		return Input{}, fmt.Errorf("权益时间: %w", err)
-	}
-	input.EntryAt = entryTime.In(timezone.Shanghai).Format("2006-01-02 15:04:05")
-	input.EquityAt = equityTime.In(timezone.Shanghai).Format("2006-01-02 15:04:05")
-	return input, nil
 }

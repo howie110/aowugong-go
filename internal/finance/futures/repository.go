@@ -44,54 +44,6 @@ func (r *Repository) Active(ctx context.Context) (Position, error) {
 	return item, nil
 }
 
-// UpsertActive 新增或更新当前唯一启用中的持仓。
-// 输入：ctx 控制写入，input 是已校验的页面参数，now 是更新时间。
-// 输出：返回保存后的持仓；写入或读取失败时返回错误。
-// 副作用：写入 finance_futures_position。
-func (r *Repository) UpsertActive(ctx context.Context, input Input, now time.Time) (Position, error) {
-	// 1. 优先更新现有启用记录，保持持仓 ID 和提醒状态不变。
-	updatedAt := appdatabase.TimestampText(now)
-	var id int64
-	err := r.db.QueryRowContext(ctx, `UPDATE finance_futures_position SET
-		contract_code = ?, lots = ?, entry_price = ?, entry_at = ?,
-		account_equity = ?, equity_price = ?, equity_at = ?,
-		margin_rate = ?, fees = ?, risk_threshold = ?, rollover_trading_days = ?,
-		updated_at = ?
-		WHERE is_active = 1
-		RETURNING id`,
-		input.ContractCode, input.Lots, input.EntryPrice, input.EntryAt,
-		input.AccountEquity, input.EquityPrice, input.EquityAt,
-		input.MarginRate, input.Fees, input.RiskThreshold, input.RolloverTradingDays,
-		updatedAt,
-	).Scan(&id)
-	if err != nil && err != sql.ErrNoRows {
-		return Position{}, fmt.Errorf("更新期货持仓: %w", err)
-	}
-	if err == sql.ErrNoRows {
-		// 2. 没有启用记录时创建新持仓；部分唯一索引保证单账户只有一条启用记录。
-		err = r.db.QueryRowContext(ctx, `INSERT INTO finance_futures_position(
-			contract_code, lots, entry_price, entry_at, account_equity, equity_price, equity_at,
-			margin_rate, fees, risk_threshold, rollover_trading_days, is_active, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-		RETURNING id`,
-			input.ContractCode, input.Lots, input.EntryPrice, input.EntryAt,
-			input.AccountEquity, input.EquityPrice, input.EquityAt,
-			input.MarginRate, input.Fees, input.RiskThreshold, input.RolloverTradingDays,
-			updatedAt, updatedAt,
-		).Scan(&id)
-		if err != nil {
-			return Position{}, fmt.Errorf("创建期货持仓: %w", err)
-		}
-	}
-
-	// 3. 重新读取数据库，返回与查询接口一致的完整记录。
-	item, err := r.Active(ctx)
-	if err != nil {
-		return Position{}, fmt.Errorf("读取已保存期货持仓: %w", err)
-	}
-	return item, nil
-}
-
 // MarkAlert 标记某个提醒今天已发送，并返回本次是否应发送。
 // 输入：ctx 控制写入，positionID 是持仓主键，alertType 是 risk/rollover，day 是 YYYY-MM-DD。
 // 输出：首次标记返回 true；同一天重复标记返回 false。

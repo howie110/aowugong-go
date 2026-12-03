@@ -24,11 +24,6 @@ func (f *fakeStore) Active(context.Context) (Position, error) {
 	}
 	return f.position, nil
 }
-func (f *fakeStore) UpsertActive(_ context.Context, input Input, _ time.Time) (Position, error) {
-	f.position = Position{ID: 1, ContractCode: input.ContractCode, Lots: input.Lots, EntryPrice: input.EntryPrice, EntryAt: input.EntryAt, AccountEquity: input.AccountEquity, EquityPrice: input.EquityPrice, EquityAt: input.EquityAt, MarginRate: input.MarginRate, Fees: input.Fees, RiskThreshold: input.RiskThreshold, RolloverTradingDays: input.RolloverTradingDays}
-	f.has = true
-	return f.position, nil
-}
 func (f *fakeStore) MarkAlert(_ context.Context, _ int64, alertType, day string, _ time.Time) (bool, error) {
 	key := alertType + ":" + day
 	if f.alerts[key] {
