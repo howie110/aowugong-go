@@ -12,18 +12,22 @@ import (
 )
 
 const (
-	csi500Code       = "000905"
-	defaultRiskTitle = "持仓风险"
-	riskAlertType    = "risk"
-	rolloverAlert    = "rollover"
+	csi500Code        = "000905"
+	defaultBrokerName = "华联期货"
+	defaultRiskTitle  = "持仓风险"
+	riskAlertType     = "risk"
+	rolloverAlert     = "rollover"
 )
 
-// Store 定义期货服务需要的持仓、提醒和交易日历能力。
+// Store 定义期货服务需要的持仓、快照、移仓和交易日历能力。
 type Store interface {
 	Active(ctx context.Context) (Position, error)
 	MarkAlert(ctx context.Context, positionID int64, alertType, day string, now time.Time) (bool, error)
 	IsTradingDay(ctx context.Context, date string) (bool, error)
 	TradingDaysBetween(ctx context.Context, from, to string) (int, error)
+	UpsertSnapshot(ctx context.Context, positionID int64, contractCode, tradeDate string, price, spot float64, metrics Metrics, now time.Time) error
+	Snapshots(ctx context.Context, positionID int64, page, pageSize int) (SnapshotPage, error)
+	Rolls(ctx context.Context, positionID int64) ([]Roll, error)
 }
 
 // QuoteSource 定义期货和指数行情读取能力。
@@ -67,6 +71,92 @@ func (s *Service) Overview(ctx context.Context) (Overview, error) {
 	return s.overviewForPosition(ctx, position)
 }
 
+// Refresh 读取最新行情并保存当日快照，返回与 Overview 相同的概览。
+// 输入：ctx 控制数据库和行情请求。
+// 输出：没有持仓时返回空概览；行情或快照写入失败时返回错误。
+// 副作用：读取数据库、调用东方财富并写入 finance_futures_daily_snapshot。
+func (s *Service) Refresh(ctx context.Context) (Overview, error) {
+	// 1. 单账户只读取唯一启用持仓。
+	position, err := s.store.Active(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Overview{}, nil
+	}
+	if err != nil {
+		return Overview{}, fmt.Errorf("读取期货持仓: %w", err)
+	}
+	overview, err := s.overviewForPosition(ctx, position)
+	if err != nil {
+		return Overview{}, err
+	}
+	if overview.Metrics == nil || overview.Quote == nil {
+		return overview, nil
+	}
+
+	// 2. 每个交易日只保留一条快照，页面刷新和定时任务可重复执行。
+	now := s.now().In(timezone.Shanghai)
+	spot := 0.0
+	if overview.Spot != nil {
+		spot = overview.Spot.Price
+	}
+	if err := s.store.UpsertSnapshot(ctx, position.ID, position.ContractCode, now.Format(time.DateOnly),
+		overview.Quote.Price, spot, *overview.Metrics, now); err != nil {
+		return Overview{}, fmt.Errorf("保存期货每日快照: %w", err)
+	}
+	return overview, nil
+}
+
+// Snapshots 分页读取每日风险与收益快照。
+// 输入：ctx 控制查询，page 从 1 开始，pageSize 是每页条数。
+// 输出：返回快照页；没有持仓时返回空页。
+// 副作用：只读数据库。
+func (s *Service) Snapshots(ctx context.Context, page, pageSize int) (SnapshotPage, error) {
+	// 1. 没有持仓时返回空页，保持接口稳定。
+	position, err := s.store.Active(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return SnapshotPage{Items: []Snapshot{}, Page: page, PageSize: pageSize}, nil
+	}
+	if err != nil {
+		return SnapshotPage{}, fmt.Errorf("读取期货持仓: %w", err)
+	}
+	return s.store.Snapshots(ctx, position.ID, page, pageSize)
+}
+
+// Rolls 返回历史移仓记录和当前持仓的未来移仓计划。
+// 输入：ctx 控制查询。
+// 输出：返回按计划/执行时间排列的移仓行；没有持仓时返回空列表。
+// 副作用：只读数据库。
+func (s *Service) Rolls(ctx context.Context) ([]Roll, error) {
+	// 1. 没有持仓时不生成未来计划。
+	position, err := s.store.Active(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return []Roll{}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("读取期货持仓: %w", err)
+	}
+	history, err := s.store.Rolls(ctx, position.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	// 2. 当前合约生成一条未来计划，历史记录排在其后。
+	next, err := NextContract(position.ContractCode)
+	if err != nil {
+		return nil, err
+	}
+	expiry, err := ContractExpiry(position.ContractCode)
+	if err != nil {
+		return nil, err
+	}
+	tradingDays, _ := s.tradingDaysToExpiry(ctx, position, s.now())
+	future := Roll{
+		FromContract: position.ContractCode, ToContract: next,
+		PlannedDate: expiry.Format(time.DateOnly), Status: "planned",
+		Note: fmt.Sprintf("剩余 %d 个交易日，准备窗口 %d 个交易日", tradingDays, position.RolloverTradingDays),
+	}
+	return append([]Roll{future}, history...), nil
+}
+
 // CheckRisk 检查风险度是否达到阈值，并生成当天首次提醒。
 // 输入：ctx 控制数据库和行情请求。
 // 输出：返回检查摘要和可选提醒；行情或数据库失败时返回错误。
@@ -82,18 +172,15 @@ func (s *Service) CheckRisk(ctx context.Context) (CheckResult, error) {
 		return CheckResult{Message: "今天不是交易日"}, nil
 	}
 
-	// 2. 没有持仓时不发送任何提醒。
-	position, err := s.store.Active(ctx)
-	if errors.Is(err, sql.ErrNoRows) {
-		return CheckResult{Message: "当前没有期货持仓"}, nil
-	}
-	if err != nil {
-		return CheckResult{}, fmt.Errorf("读取期货持仓: %w", err)
-	}
-	overview, err := s.overviewForPosition(ctx, position)
+	// 2. 刷新行情并记录当日快照；没有持仓时不发送提醒。
+	overview, err := s.Refresh(ctx)
 	if err != nil {
 		return CheckResult{}, err
 	}
+	if overview.Position == nil {
+		return CheckResult{Message: "当前没有期货持仓"}, nil
+	}
+	position := *overview.Position
 	if overview.QuoteError != "" {
 		return CheckResult{}, fmt.Errorf("读取期货行情: %s", overview.QuoteError)
 	}
@@ -106,7 +193,7 @@ func (s *Service) CheckRisk(ctx context.Context) (CheckResult, error) {
 			metrics.RiskDegree*100, position.RiskThreshold*100)}, nil
 	}
 
-	// 2. 同一持仓同一天只发送一次，避免重复检查刷屏。
+	// 3. 同一持仓同一天只发送一次，避免重复检查刷屏。
 	marked, err := s.store.MarkAlert(ctx, position.ID, riskAlertType, now.Format(time.DateOnly), now)
 	if err != nil {
 		return CheckResult{}, fmt.Errorf("标记期货风险提醒: %w", err)
@@ -180,13 +267,13 @@ func (s *Service) overviewForPosition(ctx context.Context, position Position) (O
 	// 1. 期货行情是风险计算的必需数据；行情失败时保留持仓，让页面可以显式提示。
 	quote, err := s.quotes.FuturesQuote(ctx, position.ContractCode)
 	if err != nil {
-		return Overview{Position: &position, QuoteError: err.Error()}, nil
+		return Overview{Position: &position, BrokerName: defaultBrokerName, QuoteError: err.Error()}, nil
 	}
 
 	// 2. 中证500只用于基差和贴水展示，失败时保留风险计算结果。
 	spot, spotErr := s.quotes.IndexQuote(ctx, csi500Code)
 	var spotValue client.EastmoneyQuote
-	overview := Overview{Position: &position, Quote: &quote}
+	overview := Overview{Position: &position, BrokerName: defaultBrokerName, Quote: &quote}
 	if spotErr != nil {
 		overview.SpotError = spotErr.Error()
 	} else {

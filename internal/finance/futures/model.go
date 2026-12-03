@@ -54,11 +54,55 @@ type Metrics struct {
 // Overview 描述页面一次性读取的持仓、行情和计算结果。
 type Overview struct {
 	Position   *Position              `json:"position,omitempty"`
+	BrokerName string                 `json:"broker_name,omitempty"`
 	Quote      *client.EastmoneyQuote `json:"quote,omitempty"`
 	Spot       *client.EastmoneyQuote `json:"spot,omitempty"`
 	SpotError  string                 `json:"spot_error,omitempty"`
 	QuoteError string                 `json:"quote_error,omitempty"`
 	Metrics    *Metrics               `json:"metrics,omitempty"`
+}
+
+// Snapshot 描述某个交易日保存的风险和收益结果。
+type Snapshot struct {
+	ID                  int64   `json:"id"`
+	TradeDate           string  `json:"trade_date"`
+	ContractCode        string  `json:"contract_code"`
+	Price               float64 `json:"price"`
+	Spot                float64 `json:"spot"`
+	Basis               float64 `json:"basis"`
+	AnnualizedDiscount  float64 `json:"annualized_discount"`
+	Margin              float64 `json:"margin"`
+	Equity              float64 `json:"equity"`
+	Available           float64 `json:"available"`
+	RiskDegree          float64 `json:"risk_degree"`
+	PnL                 float64 `json:"pnl"`
+	NetPnL              float64 `json:"net_pnl"`
+	ReturnOnMargin      float64 `json:"return_on_margin"`
+	HoldingDays         int     `json:"holding_days"`
+	TradingDaysToExpiry int     `json:"trading_days_to_expiry"`
+}
+
+// SnapshotPage 描述每日快照的分页结果。
+type SnapshotPage struct {
+	Items    []Snapshot `json:"items"`
+	Total    int        `json:"total"`
+	Page     int        `json:"page"`
+	PageSize int        `json:"page_size"`
+}
+
+// Roll 描述一次历史移仓或当前持仓的未来移仓计划。
+type Roll struct {
+	ID           int64   `json:"id"`
+	FromContract string  `json:"from_contract"`
+	ToContract   string  `json:"to_contract"`
+	PlannedDate  string  `json:"planned_date,omitempty"`
+	ExecutedDate string  `json:"executed_date,omitempty"`
+	FromPrice    float64 `json:"from_price"`
+	ToPrice      float64 `json:"to_price"`
+	Spread       float64 `json:"spread"`
+	Fees         float64 `json:"fees"`
+	Status       string  `json:"status"`
+	Note         string  `json:"note,omitempty"`
 }
 
 // Alert 描述一次需要发送的微信提醒。

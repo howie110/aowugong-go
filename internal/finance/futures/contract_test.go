@@ -31,3 +31,18 @@ func TestContractExpiryUsesThirdFriday(t *testing.T) {
 		}
 	}
 }
+
+func TestNextContractRollsQuarterly(t *testing.T) {
+	cases := map[string]string{
+		"IC2703": "IC2706",
+		"IC2706": "IC2709",
+		"IC2709": "IC2712",
+		"IC2712": "IC2803",
+	}
+	for code, want := range cases {
+		got, err := NextContract(code)
+		if err != nil || got != want {
+			t.Errorf("NextContract(%s) = %s, %v; want %s", code, got, err, want)
+		}
+	}
+}

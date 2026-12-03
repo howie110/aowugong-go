@@ -42,4 +42,33 @@ func TestRepositoryReadsActivePositionAndAlertState(t *testing.T) {
 	if err != nil || second {
 		t.Fatalf("second mark = %v, %v", second, err)
 	}
+
+	// 3. 快照按交易日分页，历史移仓按执行日返回。
+	if err := repository.UpsertSnapshot(ctx, active.ID, active.ContractCode, "2026-12-03", 6382.2, 6595.18, Metrics{
+		Basis: -212.98, Margin: 190494, Equity: 507263, Available: 316769,
+		RiskDegree: 0.3755, PnL: 6480, NetPnL: 6448.16, ReturnOnMargin: 0.0338,
+		HoldingDays: 2, TradingDaysToExpiry: 70,
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	page, err := repository.Snapshots(ctx, active.ID, 1, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != 1 || len(page.Items) != 1 || page.Items[0].Price != 6382.2 {
+		t.Fatalf("snapshots = %+v", page)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO finance_futures_roll(
+		position_id, from_contract, to_contract, planned_date, executed_date,
+		from_price, to_price, spread, fees, status, note
+	) VALUES (?, 'IC2612', 'IC2703', '2026-11-28', '2026-11-28', 6500, 6350, -150, 63.68, 'done', 'test')`, active.ID); err != nil {
+		t.Fatal(err)
+	}
+	rolls, err := repository.Rolls(ctx, active.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rolls) != 1 || rolls[0].FromContract != "IC2612" {
+		t.Fatalf("rolls = %+v", rolls)
+	}
 }

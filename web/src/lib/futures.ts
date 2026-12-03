@@ -52,6 +52,7 @@ export type FuturesMetrics = {
 
 export type FuturesOverview = {
   position?: FuturesPosition;
+  broker_name?: string;
   quote?: FuturesQuote;
   spot?: FuturesQuote;
   spot_error?: string;
@@ -59,7 +60,66 @@ export type FuturesOverview = {
   metrics?: FuturesMetrics;
 };
 
+export type FuturesSnapshot = {
+  id: number;
+  trade_date: string;
+  contract_code: string;
+  price: number;
+  spot: number;
+  basis: number;
+  annualized_discount: number;
+  margin: number;
+  equity: number;
+  available: number;
+  risk_degree: number;
+  pnl: number;
+  net_pnl: number;
+  return_on_margin: number;
+  holding_days: number;
+  trading_days_to_expiry: number;
+};
+
+export type FuturesSnapshotPage = {
+  items: FuturesSnapshot[];
+  total: number;
+  page: number;
+  page_size: number;
+};
+
+export type FuturesRoll = {
+  id: number;
+  from_contract: string;
+  to_contract: string;
+  planned_date?: string;
+  executed_date?: string;
+  from_price: number;
+  to_price: number;
+  spread: number;
+  fees: number;
+  status: string;
+  note?: string;
+};
+
 /** fetchFuturesOverview 读取持仓、IC 行情、中证500和风险指标。 */
 export function fetchFuturesOverview() {
   return requestJSON<FuturesOverview>("/api/v1/finance/futures/overview", {}, "读取股指期货概览失败");
+}
+
+/** refreshFuturesOverview 刷新行情并保存当日快照。 */
+export function refreshFuturesOverview() {
+  return requestJSON<FuturesOverview>("/api/v1/finance/futures/refresh", { method: "POST" }, "刷新股指期货行情失败");
+}
+
+/** fetchFuturesSnapshots 读取每日风险/收益快照分页。 */
+export function fetchFuturesSnapshots(page: number, pageSize = 5) {
+  return requestJSON<FuturesSnapshotPage>(
+    `/api/v1/finance/futures/snapshots?page=${page}&page_size=${pageSize}`,
+    {},
+    "读取期货每日快照失败",
+  );
+}
+
+/** fetchFuturesRolls 读取历史移仓和未来移仓计划。 */
+export function fetchFuturesRolls() {
+  return requestJSON<FuturesRoll[]>("/api/v1/finance/futures/rolls", {}, "读取期货移仓计划失败");
 }

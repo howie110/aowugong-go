@@ -57,6 +57,32 @@ func ContractExpiry(contract string) (time.Time, error) {
 	return first.AddDate(0, 0, offset+14), nil
 }
 
+// NextContract 返回当前季月合约的下一季月合约。
+// 输入：contract 形如 IC2703。
+// 输出：返回下一季月代码；格式错误时返回错误。
+// 副作用：无。
+func NextContract(contract string) (string, error) {
+	// 1. 按 3、6、9、12 月滚动，12 月进入下一年 3 月。
+	contract = strings.ToUpper(strings.TrimSpace(contract))
+	if !contractPattern.MatchString(contract) {
+		return "", fmt.Errorf("合约代码无效: %s", contract)
+	}
+	year, err := strconv.Atoi("20" + contract[2:4])
+	if err != nil {
+		return "", fmt.Errorf("解析合约年份: %w", err)
+	}
+	month, err := strconv.Atoi(contract[4:6])
+	if err != nil || month < 1 || month > 12 {
+		return "", fmt.Errorf("解析合约月份: %s", contract[4:6])
+	}
+	nextMonth := month + 3
+	if nextMonth > 12 {
+		year++
+		nextMonth = 3
+	}
+	return fmt.Sprintf("%s%02d%02d", contract[:2], year%100, nextMonth), nil
+}
+
 // CalendarDaysBetween 返回两个日期之间的自然日数，开始日不计。
 func CalendarDaysBetween(from, to time.Time) int {
 	from = time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, timezone.Shanghai)

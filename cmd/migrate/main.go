@@ -24,6 +24,7 @@ var migrationTables = []string{
 	"basic_operation", "basic_position",
 	"finance_broker_account", "finance_asset_snapshot", "finance_position_holding_snapshot",
 	"finance_futures_position", "finance_futures_alert_state",
+	"finance_futures_daily_snapshot", "finance_futures_roll",
 	"investment_article_source", "investment_article", "investment_article_analysis",
 	"investment_signal_group", "investment_signal_alias",
 	"mahjong_game_record", "service_monitor_result", "subscription_record",

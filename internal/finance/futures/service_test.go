@@ -16,6 +16,8 @@ type fakeStore struct {
 	alerts     map[string]bool
 	days       int
 	nonTrading bool
+	snapshots  []Snapshot
+	rolls      []Roll
 }
 
 func (f *fakeStore) Active(context.Context) (Position, error) {
@@ -37,6 +39,23 @@ func (f *fakeStore) TradingDaysBetween(context.Context, string, string) (int, er
 }
 func (f *fakeStore) IsTradingDay(context.Context, string) (bool, error) {
 	return !f.nonTrading, nil
+}
+func (f *fakeStore) UpsertSnapshot(_ context.Context, _ int64, contract, tradeDate string, price, spot float64, metrics Metrics, _ time.Time) error {
+	f.snapshots = append(f.snapshots, Snapshot{
+		TradeDate: tradeDate, ContractCode: contract, Price: price, Spot: spot,
+		Basis: metrics.Basis, AnnualizedDiscount: metrics.AnnualizedDiscount,
+		Margin: metrics.Margin, Equity: metrics.Equity, Available: metrics.Available,
+		RiskDegree: metrics.RiskDegree, PnL: metrics.PnL, NetPnL: metrics.NetPnL,
+		ReturnOnMargin: metrics.ReturnOnMargin, HoldingDays: metrics.HoldingDays,
+		TradingDaysToExpiry: metrics.TradingDaysToExpiry,
+	})
+	return nil
+}
+func (f *fakeStore) Snapshots(_ context.Context, _ int64, page, pageSize int) (SnapshotPage, error) {
+	return SnapshotPage{Items: f.snapshots, Total: len(f.snapshots), Page: page, PageSize: pageSize}, nil
+}
+func (f *fakeStore) Rolls(context.Context, int64) ([]Roll, error) {
+	return f.rolls, nil
 }
 
 type fakeQuotes struct {

@@ -4,28 +4,71 @@ import { AlertCircle, RefreshCw } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatBeijingDateTime } from "@/lib/beijing-time";
-import { fetchFuturesOverview, type FuturesOverview } from "@/lib/futures";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { formatBeijingDate, formatBeijingDateTime } from "@/lib/beijing-time";
+import {
+  fetchFuturesRolls,
+  fetchFuturesSnapshots,
+  refreshFuturesOverview,
+  type FuturesOverview,
+  type FuturesRoll,
+  type FuturesSnapshotPage,
+} from "@/lib/futures";
+
+const PAGE_SIZE = 5;
 
 export function FuturesPage() {
   const [overview, setOverview] = useState<FuturesOverview | null>(null);
+  const [riskData, setRiskData] = useState<FuturesSnapshotPage | null>(null);
+  const [profitData, setProfitData] = useState<FuturesSnapshotPage | null>(null);
+  const [rolls, setRolls] = useState<FuturesRoll[]>([]);
+  const [riskPage, setRiskPage] = useState(1);
+  const [profitPage, setProfitPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    void loadOverview();
+    void loadAll();
   }, []);
 
-  async function loadOverview() {
+  async function loadAll() {
     setIsLoading(true);
     setError(null);
     try {
-      setOverview(await fetchFuturesOverview());
+      setOverview(await refreshFuturesOverview());
+      const [risk, profit, rollRows] = await Promise.all([
+        fetchFuturesSnapshots(1, PAGE_SIZE),
+        fetchFuturesSnapshots(1, PAGE_SIZE),
+        fetchFuturesRolls(),
+      ]);
+      setRiskData(risk);
+      setProfitData(profit);
+      setRolls(rollRows);
+      setRiskPage(1);
+      setProfitPage(1);
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "读取股指期货概览失败");
+      setError(loadError instanceof Error ? loadError.message : "读取股指期货数据失败");
     } finally {
       setIsLoading(false);
+    }
+  }
+
+  async function changeRiskPage(page: number) {
+    setRiskPage(page);
+    try {
+      setRiskData(await fetchFuturesSnapshots(page, PAGE_SIZE));
+    } catch (pageError) {
+      setError(pageError instanceof Error ? pageError.message : "读取风险快照失败");
+    }
+  }
+
+  async function changeProfitPage(page: number) {
+    setProfitPage(page);
+    try {
+      setProfitData(await fetchFuturesSnapshots(page, PAGE_SIZE));
+    } catch (pageError) {
+      setError(pageError instanceof Error ? pageError.message : "读取收益快照失败");
     }
   }
 
@@ -44,7 +87,6 @@ export function FuturesPage() {
   }
 
   const position = overview?.position;
-  const metrics = overview?.metrics;
   const quote = overview?.quote;
 
   if (!position) {
@@ -74,60 +116,160 @@ export function FuturesPage() {
             行情 {formatBeijingDateTime(quote?.quote_at, { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })}
           </span>
         </div>
-        <Button type="button" variant="outline" size="sm" onClick={loadOverview}>
+        <Button type="button" variant="outline" size="sm" onClick={loadAll}>
           <RefreshCw className="h-4 w-4" />
           刷新
         </Button>
       </div>
 
-      {metrics ? (
-        <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <MetricCard label="IC 最新价" value={formatNumber(quote?.price)} suffix="点" />
-            <MetricCard label="风险度" value={formatPercent(metrics.risk_degree)} detail={`阈值 ${formatPercent(metrics.risk_threshold)}`} danger={metrics.risk_degree >= metrics.risk_threshold} />
-            <MetricCard label="浮动盈亏" value={formatSignedMoney(metrics.pnl)} detail={`净盈亏 ${formatSignedMoney(metrics.net_pnl)}`} positive={metrics.pnl >= 0} />
-            <MetricCard label="动态权益" value={formatMoney(metrics.equity)} detail={`可用 ${formatMoney(metrics.available)}`} />
-          </div>
+      <Card>
+        <CardHeader>
+          <CardTitle>主信息</CardTitle>
+          <CardDescription>账户和合约的基础参数。</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
+          <InfoRow label="期货公司" value={overview?.broker_name || "-"} />
+          <InfoRow label="合约" value={position.contract_code} />
+          <InfoRow label="手数" value={`${position.lots} 手`} />
+          <InfoRow label="开仓价" value={`${formatNumber(position.entry_price)} 点`} />
+          <InfoRow label="开仓时间" value={formatBeijingDateTime(position.entry_at, { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })} />
+          <InfoRow label="账户权益" value={formatMoney(position.account_equity)} />
+          <InfoRow label="保证金率" value={formatPercent(position.margin_rate)} />
+          <InfoRow label="手续费" value={`${formatMoney(position.fees / Math.max(position.lots, 1))} 元/手`} />
+          <InfoRow label="风险阈值" value={formatPercent(position.risk_threshold)} />
+          <InfoRow label="移仓准备" value={`${position.rollover_trading_days} 个交易日`} />
+        </CardContent>
+      </Card>
 
-          <Card>
-            <CardHeader><CardTitle>关键数据</CardTitle></CardHeader>
-            <CardContent className="space-y-3">
-              <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
-                <InfoRow label="持仓保证金" value={formatMoney(metrics.margin)} />
-                <InfoRow label="可用资金" value={formatMoney(metrics.available)} />
-                <InfoRow label="风险阈值价" value={metrics.risk_threshold_price > 0 ? `${formatNumber(metrics.risk_threshold_price)} 点` : "-"} />
-                <InfoRow label="强平价估算" value={metrics.liquidation_price > 0 ? `${formatNumber(metrics.liquidation_price)} 点` : "-"} />
-                <InfoRow label="基差" value={`${formatSignedNumber(metrics.basis)} 点`} />
-                <InfoRow label="年化贴水" value={formatPercent(metrics.annualized_discount)} />
-                <InfoRow label="持有天数" value={`${metrics.holding_days} 天`} />
-                <InfoRow label="剩余交易日" value={`${metrics.trading_days_to_expiry} 天（${metrics.expiry_date}）`} />
-              </div>
-              <p className="text-xs text-muted-foreground">保证金按开仓价估算，强平价以券商实际规则为准。</p>
-            </CardContent>
-          </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>风险监控</CardTitle>
+          <CardDescription>按交易日记录；风险度阈值 {formatPercent(position.risk_threshold)}。</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>日期</TableHead>
+                <TableHead className="text-right">IC 收盘</TableHead>
+                <TableHead className="text-right">中证500</TableHead>
+                <TableHead className="text-right">基差</TableHead>
+                <TableHead className="text-right">风险度</TableHead>
+                <TableHead className="text-right">保证金</TableHead>
+                <TableHead className="text-right">动态权益</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {riskData?.items.length ? riskData.items.map((item) => (
+                <TableRow key={item.id}>
+                  <TableCell>{formatBeijingDate(item.trade_date)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatNumber(item.price)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{item.spot > 0 ? formatNumber(item.spot) : "-"}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatSignedNumber(item.basis)}</TableCell>
+                  <TableCell className={`text-right tabular-nums ${item.risk_degree >= position.risk_threshold ? "text-destructive" : ""}`}>{formatPercent(item.risk_degree)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatMoney(item.margin)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatMoney(item.equity)}</TableCell>
+                </TableRow>
+              )) : <EmptyRow colSpan={7} />}
+            </TableBody>
+          </Table>
+          <TablePager page={riskPage} total={riskData?.total ?? 0} onChange={changeRiskPage} />
+        </CardContent>
+      </Card>
 
-          {overview?.spot_error ? (
-            <Alert variant="destructive">
-              <AlertCircle className="h-4 w-4" />
-              <AlertTitle>中证500行情不可用</AlertTitle>
-              <AlertDescription>{overview.spot_error}</AlertDescription>
-            </Alert>
-          ) : null}
-        </>
+      <Card>
+        <CardHeader>
+          <CardTitle>移仓计划</CardTitle>
+          <CardDescription>当前合约的未来计划和历史移仓记录。</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>状态</TableHead>
+                <TableHead>从</TableHead>
+                <TableHead>到</TableHead>
+                <TableHead>计划/执行日</TableHead>
+                <TableHead className="text-right">价差</TableHead>
+                <TableHead className="text-right">手续费</TableHead>
+                <TableHead>备注</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rolls.length ? rolls.map((item, index) => (
+                <TableRow key={`${item.id}-${index}`}>
+                  <TableCell><Badge variant={item.status === "planned" ? "secondary" : "outline"}>{item.status === "planned" ? "计划" : "已执行"}</Badge></TableCell>
+                  <TableCell>{item.from_contract}</TableCell>
+                  <TableCell>{item.to_contract}</TableCell>
+                  <TableCell>{formatBeijingDate(item.executed_date || item.planned_date)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{item.spread ? formatSignedNumber(item.spread) : "-"}</TableCell>
+                  <TableCell className="text-right tabular-nums">{item.fees ? formatMoney(item.fees) : "-"}</TableCell>
+                  <TableCell className="text-muted-foreground">{item.note || "-"}</TableCell>
+                </TableRow>
+              )) : <EmptyRow colSpan={7} />}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>收益统计</CardTitle>
+          <CardDescription>按交易日记录浮动盈亏和保证金收益率。</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>日期</TableHead>
+                <TableHead className="text-right">浮动盈亏</TableHead>
+                <TableHead className="text-right">净盈亏</TableHead>
+                <TableHead className="text-right">保证金收益率</TableHead>
+                <TableHead className="text-right">动态权益</TableHead>
+                <TableHead className="text-right">持有天数</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {profitData?.items.length ? profitData.items.map((item) => (
+                <TableRow key={item.id}>
+                  <TableCell>{formatBeijingDate(item.trade_date)}</TableCell>
+                  <TableCell className={`text-right tabular-nums ${item.pnl >= 0 ? "text-red-600" : "text-emerald-600"}`}>{formatSignedMoney(item.pnl)}</TableCell>
+                  <TableCell className={`text-right tabular-nums ${item.net_pnl >= 0 ? "text-red-600" : "text-emerald-600"}`}>{formatSignedMoney(item.net_pnl)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatPercent(item.return_on_margin)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatMoney(item.equity)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{item.holding_days} 天</TableCell>
+                </TableRow>
+              )) : <EmptyRow colSpan={6} />}
+            </TableBody>
+          </Table>
+          <TablePager page={profitPage} total={profitData?.total ?? 0} onChange={changeProfitPage} />
+        </CardContent>
+      </Card>
+
+      {overview?.spot_error ? (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>中证500行情不可用</AlertTitle>
+          <AlertDescription>{overview.spot_error}</AlertDescription>
+        </Alert>
       ) : null}
     </div>
   );
 }
 
-function MetricCard({ label, value, detail, suffix, danger, positive }: { label: string; value: string; detail?: string; suffix?: string; danger?: boolean; positive?: boolean }) {
-  const color = danger ? "text-destructive" : positive === true ? "text-red-600" : positive === false ? "text-emerald-600" : "";
+function TablePager({ page, total, onChange }: { page: number; total: number; onChange: (page: number) => void }) {
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   return (
-    <Card><CardContent className="p-4">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className={`mt-2 text-2xl font-semibold tabular-nums ${color}`}>{value}{suffix ? <span className="ml-1 text-sm font-normal text-muted-foreground">{suffix}</span> : null}</div>
-      {detail ? <div className="mt-1 text-xs text-muted-foreground">{detail}</div> : null}
-    </CardContent></Card>
+    <div className="flex items-center justify-end gap-3 text-sm">
+      <Button type="button" variant="outline" size="sm" disabled={page <= 1} onClick={() => onChange(page - 1)}>上一页</Button>
+      <span className="text-muted-foreground">第 {page} / {pages} 页</span>
+      <Button type="button" variant="outline" size="sm" disabled={page >= pages} onClick={() => onChange(page + 1)}>下一页</Button>
+    </div>
   );
+}
+
+function EmptyRow({ colSpan }: { colSpan: number }) {
+  return <TableRow><TableCell colSpan={colSpan} className="py-8 text-center text-muted-foreground">暂无数据</TableCell></TableRow>;
 }
 
 function InfoRow({ label, value }: { label: string; value: string }) {

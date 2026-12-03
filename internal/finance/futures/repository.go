@@ -44,6 +44,112 @@ func (r *Repository) Active(ctx context.Context) (Position, error) {
 	return item, nil
 }
 
+// UpsertSnapshot 保存或更新某个交易日的风险与收益快照。
+// 输入：ctx 控制写入，positionID 和合约标识持仓，tradeDate 是交易日，price/spot 是行情，metrics 是计算结果。
+// 输出：成功返回 nil，写入失败时返回错误。
+// 副作用：写入 finance_futures_daily_snapshot。
+func (r *Repository) UpsertSnapshot(ctx context.Context, positionID int64, contractCode, tradeDate string, price, spot float64, metrics Metrics, now time.Time) error {
+	// 1. 同日同持仓只保留一条快照，页面刷新和定时任务可重复执行。
+	_, err := r.db.ExecContext(ctx, `INSERT INTO finance_futures_daily_snapshot(
+		position_id, trade_date, contract_code, price, spot, basis, annualized_discount,
+		margin, equity, available, risk_degree, pnl, net_pnl, return_on_margin,
+		holding_days, trading_days_to_expiry, created_at, updated_at
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	ON CONFLICT(position_id, trade_date) DO UPDATE SET
+		contract_code = excluded.contract_code,
+		price = excluded.price,
+		spot = excluded.spot,
+		basis = excluded.basis,
+		annualized_discount = excluded.annualized_discount,
+		margin = excluded.margin,
+		equity = excluded.equity,
+		available = excluded.available,
+		risk_degree = excluded.risk_degree,
+		pnl = excluded.pnl,
+		net_pnl = excluded.net_pnl,
+		return_on_margin = excluded.return_on_margin,
+		holding_days = excluded.holding_days,
+		trading_days_to_expiry = excluded.trading_days_to_expiry,
+		updated_at = excluded.updated_at`,
+		positionID, tradeDate, contractCode, price, spot, metrics.Basis, metrics.AnnualizedDiscount,
+		metrics.Margin, metrics.Equity, metrics.Available, metrics.RiskDegree, metrics.PnL,
+		metrics.NetPnL, metrics.ReturnOnMargin, metrics.HoldingDays, metrics.TradingDaysToExpiry,
+		appdatabase.TimestampText(now), appdatabase.TimestampText(now))
+	if err != nil {
+		return fmt.Errorf("保存期货每日快照: %w", err)
+	}
+	return nil
+}
+
+// Snapshots 分页读取每日风险与收益快照。
+// 输入：ctx 控制查询，positionID 是持仓，page 从 1 开始，pageSize 是每页条数。
+// 输出：返回按交易日倒序的快照页；查询失败时返回错误。
+// 副作用：只读数据库。
+func (r *Repository) Snapshots(ctx context.Context, positionID int64, page, pageSize int) (SnapshotPage, error) {
+	// 1. 先读取总数，再按固定页大小读取当前页。
+	var total int
+	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance_futures_daily_snapshot WHERE position_id = ?`, positionID).Scan(&total); err != nil {
+		return SnapshotPage{}, fmt.Errorf("读取期货快照总数: %w", err)
+	}
+	rows, err := r.db.QueryContext(ctx, `SELECT id, trade_date, contract_code, price, spot, basis,
+		annualized_discount, margin, equity, available, risk_degree, pnl, net_pnl,
+		return_on_margin, holding_days, trading_days_to_expiry
+		FROM finance_futures_daily_snapshot
+		WHERE position_id = ? ORDER BY trade_date DESC LIMIT ? OFFSET ?`,
+		positionID, pageSize, (page-1)*pageSize)
+	if err != nil {
+		return SnapshotPage{}, fmt.Errorf("读取期货快照: %w", err)
+	}
+	defer rows.Close()
+	items := make([]Snapshot, 0, pageSize)
+	for rows.Next() {
+		var item Snapshot
+		if err := rows.Scan(&item.ID, &item.TradeDate, &item.ContractCode, &item.Price, &item.Spot,
+			&item.Basis, &item.AnnualizedDiscount, &item.Margin, &item.Equity, &item.Available,
+			&item.RiskDegree, &item.PnL, &item.NetPnL, &item.ReturnOnMargin, &item.HoldingDays,
+			&item.TradingDaysToExpiry); err != nil {
+			return SnapshotPage{}, fmt.Errorf("扫描期货快照: %w", err)
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return SnapshotPage{}, fmt.Errorf("遍历期货快照: %w", err)
+	}
+	return SnapshotPage{Items: items, Total: total, Page: page, PageSize: pageSize}, nil
+}
+
+// Rolls 读取已执行的移仓记录。
+// 输入：ctx 控制查询，positionID 是持仓。
+// 输出：返回按执行日倒序的历史移仓；查询失败时返回错误。
+// 副作用：只读数据库。
+func (r *Repository) Rolls(ctx context.Context, positionID int64) ([]Roll, error) {
+	// 1. 只读取已执行记录，未来计划由服务层根据当前合约生成。
+	rows, err := r.db.QueryContext(ctx, `SELECT id, from_contract, to_contract,
+		COALESCE(planned_date, ''), COALESCE(executed_date, ''), from_price, to_price,
+		spread, fees, status, COALESCE(note, '')
+		FROM finance_futures_roll
+		WHERE position_id = ? AND status = 'done'
+		ORDER BY COALESCE(executed_date, planned_date, '') DESC`, positionID)
+	if err != nil {
+		return nil, fmt.Errorf("读取期货移仓记录: %w", err)
+	}
+	defer rows.Close()
+	items := make([]Roll, 0)
+	for rows.Next() {
+		var item Roll
+		if err := rows.Scan(&item.ID, &item.FromContract, &item.ToContract, &item.PlannedDate,
+			&item.ExecutedDate, &item.FromPrice, &item.ToPrice, &item.Spread, &item.Fees,
+			&item.Status, &item.Note); err != nil {
+			return nil, fmt.Errorf("扫描期货移仓记录: %w", err)
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("遍历期货移仓记录: %w", err)
+	}
+	return items, nil
+}
+
 // MarkAlert 标记某个提醒今天已发送，并返回本次是否应发送。
 // 输入：ctx 控制写入，positionID 是持仓主键，alertType 是 risk/rollover，day 是 YYYY-MM-DD。
 // 输出：首次标记返回 true；同一天重复标记返回 false。
