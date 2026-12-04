@@ -109,11 +109,17 @@ export function FuturesPage() {
           <CardTitle>收益统计</CardTitle>
           <CardDescription>当前持仓累计盈亏和年化。</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-5">
+        <CardContent className="grid gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
+          <InfoRow label="初始资金" value={position.initial_equity > 0 ? formatMoney(position.initial_equity) : "-"} />
           <InfoRow label="当前权益" value={metrics ? formatMoney(metrics.equity) : "-"} />
-          <InfoRow label="净盈亏（扣手续费）" value={metrics ? formatSignedMoney(metrics.net_pnl) : "-"} valueClassName={metrics ? valueClass(metrics.net_pnl) : ""} />
+          <InfoRow label="累计净盈亏" value={metrics ? formatSignedMoney(metrics.net_pnl) : "-"} valueClassName={metrics ? valueClass(metrics.net_pnl) : ""} />
+          <InfoRow label="累计收益率（本金）" value={metrics ? formatPercent(metrics.cumulative_return_on_initial) : "-"} valueClassName={metrics ? valueClass(metrics.cumulative_return_on_initial) : ""} />
           <InfoRow label="保证金收益率" value={metrics ? formatPercent(metrics.return_on_margin) : "-"} valueClassName={metrics ? valueClass(metrics.return_on_margin) : ""} />
-          <InfoRow label="年化收益率" value={metrics ? formatPercent(metrics.annualized_return) : "-"} valueClassName={metrics ? valueClass(metrics.annualized_return) : ""} />
+          <InfoRow label="年化本金收益率" value={metrics ? formatPercent(metrics.annualized_return_on_initial) : "-"} valueClassName={metrics ? valueClass(metrics.annualized_return_on_initial) : ""} />
+          <InfoRow label="年化保证金收益率" value={metrics ? formatPercent(metrics.annualized_return) : "-"} valueClassName={metrics ? valueClass(metrics.annualized_return) : ""} />
+          <InfoRow label="手续费合计" value={formatMoney(position.fees)} />
+          <InfoRow label="手续费/初始资金" value={metrics ? formatPercent4(metrics.fee_to_initial) : "-"} />
+          <InfoRow label="手续费/保证金" value={metrics ? formatPercent4(metrics.fee_to_margin) : "-"} />
           <InfoRow label="持有天数" value={metrics ? `${metrics.holding_days} 天` : "-"} />
         </CardContent>
       </Card>
@@ -140,6 +146,7 @@ export function FuturesPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>日期</TableHead>
+                <TableHead className="text-right">开仓均价</TableHead>
                 <TableHead className="text-right">IC 收盘</TableHead>
                 <TableHead className="text-right">风险度</TableHead>
                 <TableHead className="text-right">保证金</TableHead>
@@ -151,18 +158,19 @@ export function FuturesPage() {
                 <Fragment key={item.id}>
                   <TableRow>
                     <TableCell>{formatBeijingDate(item.trade_date)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatNumber(position.entry_price)}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatNumber(item.price)}</TableCell>
                     <TableCell className={`text-right tabular-nums ${item.risk_degree >= position.risk_threshold ? "text-red-600" : "text-emerald-600"}`}>{formatPercent(item.risk_degree)}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatMoney(item.margin)}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatMoney(item.equity)}</TableCell>
                   </TableRow>
                   <TableRow>
-                    <TableCell colSpan={5} className="border-t-0 py-1 text-xs text-muted-foreground">
+                    <TableCell colSpan={6} className="border-t-0 py-1 text-xs text-muted-foreground">
                       {riskFormula(position, item, metrics?.multiplier ?? 200)}
                     </TableCell>
                   </TableRow>
                 </Fragment>
-              )) : <EmptyRow colSpan={5} />}
+              )) : <EmptyRow colSpan={6} />}
             </TableBody>
           </Table>
           <TablePager page={riskPage} total={riskData?.total ?? 0} onChange={changeRiskPage} />
@@ -262,6 +270,10 @@ function formatSignedNumber(value: number) {
 
 function formatPercent(value?: number) {
   return `${((value ?? 0) * 100).toFixed(2)}%`;
+}
+
+function formatPercent4(value?: number) {
+  return `${((value ?? 0) * 100).toFixed(4)}%`;
 }
 
 function formatFeeModel(fixed?: number) {

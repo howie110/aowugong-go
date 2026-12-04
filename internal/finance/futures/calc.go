@@ -72,6 +72,24 @@ func Calculate(position Position, quote client.Quote, spot client.Quote, now tim
 	if holdingDays > 0 && margin > 0 {
 		annualizedReturn = returnOnMargin * 365 / float64(holdingDays)
 	}
+	initialForReturn := position.InitialEquity
+	if initialForReturn <= 0 {
+		initialForReturn = position.AccountEquity
+	}
+	cumulativeReturnOnInitial := 0.0
+	annualizedReturnOnInitial := 0.0
+	feeToInitial := 0.0
+	if initialForReturn > 0 {
+		cumulativeReturnOnInitial = netPnL / initialForReturn
+		feeToInitial = position.Fees / initialForReturn
+		if holdingDays > 0 {
+			annualizedReturnOnInitial = cumulativeReturnOnInitial * 365 / float64(holdingDays)
+		}
+	}
+	feeToMargin := 0.0
+	if margin > 0 {
+		feeToMargin = position.Fees / margin
+	}
 	expiry, err := ContractExpiry(position.ContractCode)
 	if err != nil {
 		return Metrics{}, err
@@ -105,29 +123,33 @@ func Calculate(position Position, quote client.Quote, spot client.Quote, now tim
 	}
 
 	return Metrics{
-		Multiplier:          multiplier,
-		Notional:            notional,
-		Margin:              margin,
-		Equity:              equity,
-		Available:           available,
-		RiskDegree:          riskDegree,
-		RiskThreshold:       position.RiskThreshold,
-		RiskThresholdPrice:  riskThresholdPrice,
-		LiquidationPrice:    liquidationPrice,
-		PnL:                 pnl,
-		NetPnL:              netPnL,
-		ReturnOnMargin:      returnOnMargin,
-		FeeRate:             feeRate,
-		FeeMultiple:         feeMultiple,
-		FeeFixed:            feeFixed,
-		AnnualizedReturn:    annualizedReturn,
-		HoldingDays:         holdingDays,
-		ExpiryDate:          expiry.Format("2006-01-02"),
-		DaysToExpiry:        daysToExpiry,
-		TradingDaysToExpiry: tradingDaysToExpiry,
-		Basis:               basis,
-		BasisRate:           basisRate,
-		AnnualizedDiscount:  annualizedDiscount,
+		Multiplier:                multiplier,
+		Notional:                  notional,
+		Margin:                    margin,
+		Equity:                    equity,
+		Available:                 available,
+		RiskDegree:                riskDegree,
+		RiskThreshold:             position.RiskThreshold,
+		RiskThresholdPrice:        riskThresholdPrice,
+		LiquidationPrice:          liquidationPrice,
+		PnL:                       pnl,
+		NetPnL:                    netPnL,
+		ReturnOnMargin:            returnOnMargin,
+		FeeRate:                   feeRate,
+		FeeMultiple:               feeMultiple,
+		FeeFixed:                  feeFixed,
+		AnnualizedReturn:          annualizedReturn,
+		CumulativeReturnOnInitial: cumulativeReturnOnInitial,
+		AnnualizedReturnOnInitial: annualizedReturnOnInitial,
+		FeeToInitial:              feeToInitial,
+		FeeToMargin:               feeToMargin,
+		HoldingDays:               holdingDays,
+		ExpiryDate:                expiry.Format("2006-01-02"),
+		DaysToExpiry:              daysToExpiry,
+		TradingDaysToExpiry:       tradingDaysToExpiry,
+		Basis:                     basis,
+		BasisRate:                 basisRate,
+		AnnualizedDiscount:        annualizedDiscount,
 	}, nil
 }
 

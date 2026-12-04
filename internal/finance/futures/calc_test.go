@@ -79,4 +79,10 @@ func TestCalculateUsesInitialEquityChain(t *testing.T) {
 	if math.Abs(metrics.PnL-10000) > 0.01 || math.Abs(metrics.NetPnL-9968.16) > 0.01 {
 		t.Errorf("pnl = %.2f net = %.2f", metrics.PnL, metrics.NetPnL)
 	}
+	if math.Abs(metrics.CumulativeReturnOnInitial-9968.16/500935.76) > 1e-9 {
+		t.Errorf("cumulative return = %.8f", metrics.CumulativeReturnOnInitial)
+	}
+	if math.Abs(metrics.FeeToInitial-31.84/500935.76) > 1e-9 || math.Abs(metrics.FeeToMargin-31.84/190494) > 1e-9 {
+		t.Errorf("fee ratios = %.8f / %.8f", metrics.FeeToInitial, metrics.FeeToMargin)
+	}
 }

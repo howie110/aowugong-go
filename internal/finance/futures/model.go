@@ -31,29 +31,33 @@ type Position struct {
 
 // Metrics 描述页面和每日任务共用的风险与收益结果。
 type Metrics struct {
-	Multiplier          float64 `json:"multiplier"`
-	Notional            float64 `json:"notional"`
-	Margin              float64 `json:"margin"`
-	Equity              float64 `json:"equity"`
-	Available           float64 `json:"available"`
-	RiskDegree          float64 `json:"risk_degree"`
-	RiskThreshold       float64 `json:"risk_threshold"`
-	RiskThresholdPrice  float64 `json:"risk_threshold_price"`
-	LiquidationPrice    float64 `json:"liquidation_price"`
-	PnL                 float64 `json:"pnl"`
-	NetPnL              float64 `json:"net_pnl"`
-	ReturnOnMargin      float64 `json:"return_on_margin"`
-	FeeRate             float64 `json:"fee_rate"`
-	FeeMultiple         float64 `json:"fee_multiple"`
-	FeeFixed            float64 `json:"fee_fixed"`
-	AnnualizedReturn    float64 `json:"annualized_return"`
-	HoldingDays         int     `json:"holding_days"`
-	ExpiryDate          string  `json:"expiry_date"`
-	DaysToExpiry        int     `json:"days_to_expiry"`
-	TradingDaysToExpiry int     `json:"trading_days_to_expiry"`
-	Basis               float64 `json:"basis"`
-	BasisRate           float64 `json:"basis_rate"`
-	AnnualizedDiscount  float64 `json:"annualized_discount"`
+	Multiplier                float64 `json:"multiplier"`
+	Notional                  float64 `json:"notional"`
+	Margin                    float64 `json:"margin"`
+	Equity                    float64 `json:"equity"`
+	Available                 float64 `json:"available"`
+	RiskDegree                float64 `json:"risk_degree"`
+	RiskThreshold             float64 `json:"risk_threshold"`
+	RiskThresholdPrice        float64 `json:"risk_threshold_price"`
+	LiquidationPrice          float64 `json:"liquidation_price"`
+	PnL                       float64 `json:"pnl"`
+	NetPnL                    float64 `json:"net_pnl"`
+	ReturnOnMargin            float64 `json:"return_on_margin"`
+	FeeRate                   float64 `json:"fee_rate"`
+	FeeMultiple               float64 `json:"fee_multiple"`
+	FeeFixed                  float64 `json:"fee_fixed"`
+	AnnualizedReturn          float64 `json:"annualized_return"`
+	CumulativeReturnOnInitial float64 `json:"cumulative_return_on_initial"`
+	AnnualizedReturnOnInitial float64 `json:"annualized_return_on_initial"`
+	FeeToInitial              float64 `json:"fee_to_initial"`
+	FeeToMargin               float64 `json:"fee_to_margin"`
+	HoldingDays               int     `json:"holding_days"`
+	ExpiryDate                string  `json:"expiry_date"`
+	DaysToExpiry              int     `json:"days_to_expiry"`
+	TradingDaysToExpiry       int     `json:"trading_days_to_expiry"`
+	Basis                     float64 `json:"basis"`
+	BasisRate                 float64 `json:"basis_rate"`
+	AnnualizedDiscount        float64 `json:"annualized_discount"`
 }
 
 // Overview 描述页面一次性读取的持仓、行情和计算结果。

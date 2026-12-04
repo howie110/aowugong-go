@@ -46,6 +46,10 @@ export type FuturesMetrics = {
   fee_multiple: number;
   fee_fixed: number;
   annualized_return: number;
+  cumulative_return_on_initial: number;
+  annualized_return_on_initial: number;
+  fee_to_initial: number;
+  fee_to_margin: number;
   holding_days: number;
   expiry_date: string;
   days_to_expiry: number;
