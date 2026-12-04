@@ -33,6 +33,7 @@ type Position struct {
 type Metrics struct {
 	Multiplier                float64 `json:"multiplier"`
 	Notional                  float64 `json:"notional"`
+	MarginPrice               float64 `json:"margin_price"`
 	Margin                    float64 `json:"margin"`
 	Equity                    float64 `json:"equity"`
 	Available                 float64 `json:"available"`
@@ -83,6 +84,7 @@ type Snapshot struct {
 	Spot                float64 `json:"spot"`
 	Basis               float64 `json:"basis"`
 	AnnualizedDiscount  float64 `json:"annualized_discount"`
+	MarginPrice         float64 `json:"margin_price"`
 	Margin              float64 `json:"margin"`
 	Equity              float64 `json:"equity"`
 	Available           float64 `json:"available"`

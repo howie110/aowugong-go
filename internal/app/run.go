@@ -350,6 +350,7 @@ func newTaskServices(cfg config.Config, db *sql.DB) taskServices {
 		futures: futures.NewService(
 			futures.NewRepository(db),
 			client.NewSinaFuturesClient(&http.Client{Timeout: 20 * time.Second}),
+			client.NewCFFEXClient(&http.Client{Timeout: 15 * time.Second}),
 			nil,
 		),
 		notification: notification.NewService(notification.NewRepository(db), client.NewWeComBotClient(cfg.Clients.WeComBot, nil)),

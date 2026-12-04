@@ -32,6 +32,7 @@ export type FuturesPosition = {
 export type FuturesMetrics = {
   multiplier: number;
   notional: number;
+  margin_price: number;
   margin: number;
   equity: number;
   available: number;
@@ -80,6 +81,7 @@ export type FuturesSnapshot = {
   spot: number;
   basis: number;
   annualized_discount: number;
+  margin_price: number;
   margin: number;
   equity: number;
   available: number;

@@ -14,7 +14,7 @@ const exchangeFeeRate = 0.000023
 // 输入：position 是持仓参数，quote 是期货行情，spot 是中证500现货，now 是计算时点。
 // 输出：返回页面和提醒共用的指标；持仓或行情无效时返回错误。
 // 副作用：无，只做纯计算。
-func Calculate(position Position, quote client.Quote, spot client.Quote, now time.Time, tradingDaysToExpiry int) (Metrics, error) {
+func Calculate(position Position, quote client.Quote, spot client.Quote, now time.Time, tradingDaysToExpiry int, marginPrices ...float64) (Metrics, error) {
 	// 1. 校验合约和价格，避免把无效行情算成零风险。
 	multiplier, err := ContractMultiplier(position.ContractCode)
 	if err != nil {
@@ -34,7 +34,11 @@ func Calculate(position Position, quote client.Quote, spot client.Quote, now tim
 	// 2. 计算名义价值、保证金、动态权益和风险度。
 	units := float64(position.Lots)
 	notional := quote.Price * multiplier * units
-	margin := position.EntryPrice * multiplier * units * position.MarginRate
+	marginPrice := position.EntryPrice
+	if len(marginPrices) > 0 && marginPrices[0] > 0 {
+		marginPrice = marginPrices[0]
+	}
+	margin := marginPrice * multiplier * units * position.MarginRate
 	baseEquity := position.InitialEquity
 	basePrice := position.EntryPrice
 	if baseEquity > 0 {
@@ -115,16 +119,17 @@ func Calculate(position Position, quote client.Quote, spot client.Quote, now tim
 	// 4. 估算强平价和风险阈值对应价格。
 	liquidationPrice := 0.0
 	if denominator := multiplier * units * (1 - position.MarginRate); denominator > 0 {
-		liquidationPrice = (basePrice*multiplier*units - baseEquity) / denominator
+		liquidationPrice = basePrice + (marginPrice*multiplier*units*position.MarginRate-baseEquity)/(multiplier*units)
 	}
 	riskThresholdPrice := 0.0
 	if denominator := multiplier * units * (position.MarginRate - position.RiskThreshold); denominator != 0 {
-		riskThresholdPrice = position.RiskThreshold * (baseEquity - basePrice*multiplier*units) / denominator
+		riskThresholdPrice = basePrice + (marginPrice*multiplier*units*position.MarginRate/position.RiskThreshold-baseEquity)/(multiplier*units)
 	}
 
 	return Metrics{
 		Multiplier:                multiplier,
 		Notional:                  notional,
+		MarginPrice:               marginPrice,
 		Margin:                    margin,
 		Equity:                    equity,
 		Available:                 available,

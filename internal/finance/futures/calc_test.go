@@ -86,3 +86,25 @@ func TestCalculateUsesInitialEquityChain(t *testing.T) {
 		t.Errorf("fee ratios = %.8f / %.8f", metrics.FeeToInitial, metrics.FeeToMargin)
 	}
 }
+
+func TestCalculateUsesPreviousSettlementMargin(t *testing.T) {
+	position := Position{
+		ContractCode: "IC2703", Lots: 1, EntryPrice: 6349.8, InitialEquity: 500935.76,
+		EntryAt: "2026-12-01 10:38:22", AccountEquity: 507263, EquityPrice: 6382.2,
+		EquityAt: "2026-12-01 14:40:00", MarginRate: 0.15, Fees: 31.84, RiskThreshold: 0.60,
+	}
+	now, _ := time.ParseInLocation("2006-01-02 15:04:05", "2026-12-04 17:19:00", time.FixedZone("CST", 8*3600))
+	metrics, err := Calculate(position, client.Quote{Price: 6177}, client.Quote{}, now, 70, 6385.4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if math.Abs(metrics.Margin-191562) > 0.01 {
+		t.Errorf("margin = %.2f, want 191562", metrics.Margin)
+	}
+	if math.Abs(metrics.Equity-466343.92) > 0.01 {
+		t.Errorf("equity = %.2f, want 466343.92", metrics.Equity)
+	}
+	if math.Abs(metrics.RiskDegree-0.4108) > 0.0001 {
+		t.Errorf("risk = %.6f, want 0.4108", metrics.RiskDegree)
+	}
+}

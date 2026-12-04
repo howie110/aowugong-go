@@ -37,6 +37,9 @@ func (f *fakeStore) MarkAlert(_ context.Context, _ int64, alertType, day string,
 func (f *fakeStore) TradingDaysBetween(context.Context, string, string) (int, error) {
 	return f.days, nil
 }
+func (f *fakeStore) PreviousTradingDay(context.Context, string) (string, error) {
+	return "2026-12-03", nil
+}
 func (f *fakeStore) IsTradingDay(context.Context, string) (bool, error) {
 	return !f.nonTrading, nil
 }
@@ -86,7 +89,7 @@ func TestCheckRiskAlertsOncePerDay(t *testing.T) {
 	service := NewService(store, fakeQuotes{
 		futures: client.Quote{Price: 5000},
 		spot:    client.Quote{Price: 5100},
-	}, func() time.Time { return now })
+	}, nil, func() time.Time { return now })
 
 	first, err := service.CheckRisk(context.Background())
 	if err != nil {
@@ -109,7 +112,7 @@ func TestCheckRiskBelowThresholdDoesNotAlert(t *testing.T) {
 	service := NewService(store, fakeQuotes{
 		futures: client.Quote{Price: 6382.2},
 		spot:    client.Quote{Price: 6595.18},
-	}, func() time.Time { return time.Date(2026, 12, 3, 15, 10, 0, 0, time.FixedZone("CST", 8*3600)) })
+	}, nil, func() time.Time { return time.Date(2026, 12, 3, 15, 10, 0, 0, time.FixedZone("CST", 8*3600)) })
 	result, err := service.CheckRisk(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -121,7 +124,7 @@ func TestCheckRiskBelowThresholdDoesNotAlert(t *testing.T) {
 
 func TestCheckRolloverAlertsInsideWindow(t *testing.T) {
 	store := &fakeStore{position: testPosition(), has: true, alerts: map[string]bool{}, days: 9}
-	service := NewService(store, fakeQuotes{}, func() time.Time {
+	service := NewService(store, fakeQuotes{}, nil, func() time.Time {
 		return time.Date(2026, 12, 3, 9, 0, 0, 0, time.FixedZone("CST", 8*3600))
 	})
 	result, err := service.CheckRollover(context.Background())
@@ -135,7 +138,7 @@ func TestCheckRolloverAlertsInsideWindow(t *testing.T) {
 
 func TestCheckRolloverOutsideWindowDoesNotAlert(t *testing.T) {
 	store := &fakeStore{position: testPosition(), has: true, alerts: map[string]bool{}, days: 11}
-	service := NewService(store, fakeQuotes{}, func() time.Time { return time.Now() })
+	service := NewService(store, fakeQuotes{}, nil, func() time.Time { return time.Now() })
 	result, err := service.CheckRollover(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -150,7 +153,7 @@ func TestRollsIncludesOpenHoldingAndFuture(t *testing.T) {
 	service := NewService(store, fakeQuotes{
 		futures: client.Quote{Price: 6399.8},
 		spot:    client.Quote{Price: 6594.307},
-	}, func() time.Time {
+	}, nil, func() time.Time {
 		return time.Date(2026, 12, 4, 15, 10, 0, 0, time.FixedZone("CST", 8*3600))
 	})
 	rows, err := service.Rolls(context.Background())
@@ -176,7 +179,7 @@ func TestOverviewKeepsRiskWhenSpotFails(t *testing.T) {
 	service := NewService(store, fakeQuotes{
 		futures: client.Quote{Price: 6382.2},
 		spotErr: errors.New("spot unavailable"),
-	}, func() time.Time { return time.Date(2026, 12, 3, 15, 10, 0, 0, time.FixedZone("CST", 8*3600)) })
+	}, nil, func() time.Time { return time.Date(2026, 12, 3, 15, 10, 0, 0, time.FixedZone("CST", 8*3600)) })
 	overview, err := service.Overview(context.Background())
 	if err != nil {
 		t.Fatal(err)

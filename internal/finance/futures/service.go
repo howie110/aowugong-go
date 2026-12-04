@@ -24,6 +24,7 @@ type Store interface {
 	Active(ctx context.Context) (Position, error)
 	MarkAlert(ctx context.Context, positionID int64, alertType, day string, now time.Time) (bool, error)
 	IsTradingDay(ctx context.Context, date string) (bool, error)
+	PreviousTradingDay(ctx context.Context, date string) (string, error)
 	TradingDaysBetween(ctx context.Context, from, to string) (int, error)
 	UpsertSnapshot(ctx context.Context, positionID int64, contractCode, tradeDate string, price, spot float64, metrics Metrics, now time.Time) error
 	Snapshots(ctx context.Context, positionID int64, page, pageSize int) (SnapshotPage, error)
@@ -36,23 +37,29 @@ type QuoteSource interface {
 	IndexQuote(ctx context.Context, code string) (client.Quote, error)
 }
 
+// SettlementSource 定义中金所结算价读取能力。
+type SettlementSource interface {
+	Settlement(ctx context.Context, contract, date string) (float64, error)
+}
+
 // Service 统一处理持仓保存、页面概览和每日提醒检查。
 type Service struct {
-	store  Store
-	quotes QuoteSource
-	now    func() time.Time
+	store       Store
+	quotes      QuoteSource
+	settlements SettlementSource
+	now         func() time.Time
 }
 
 // NewService 创建期货业务服务。
 // 输入：store 提供持久化，quotes 提供行情，now 是可测试时钟。
 // 输出：返回可并发复用的服务。
 // 副作用：无。
-func NewService(store Store, quotes QuoteSource, now func() time.Time) *Service {
+func NewService(store Store, quotes QuoteSource, settlements SettlementSource, now func() time.Time) *Service {
 	// 1. 应用稳定时钟默认值。
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{store: store, quotes: quotes, now: now}
+	return &Service{store: store, quotes: quotes, settlements: settlements, now: now}
 }
 
 // Overview 读取当前持仓并计算最新风险和收益。
@@ -177,7 +184,8 @@ func (s *Service) Rolls(ctx context.Context) ([]Roll, error) {
 
 	var currentMetrics *Metrics
 	if fromErr == nil {
-		if calculated, err := Calculate(position, fromQuote, client.Quote{}, s.now(), tradingDays); err == nil {
+		marginPrice := s.marginPrice(ctx, position, s.now())
+		if calculated, err := Calculate(position, fromQuote, client.Quote{}, s.now(), tradingDays, marginPrice); err == nil {
 			currentMetrics = &calculated
 		}
 	}
@@ -370,12 +378,25 @@ func (s *Service) overviewForPosition(ctx context.Context, position Position) (O
 	if err != nil {
 		tradingDays = 0
 	}
-	metrics, err := Calculate(position, quote, spotValue, now, tradingDays)
+	metrics, err := Calculate(position, quote, spotValue, now, tradingDays, s.marginPrice(ctx, position, now))
 	if err != nil {
 		return Overview{}, fmt.Errorf("计算期货风险: %w", err)
 	}
 	overview.Metrics = &metrics
 	return overview, nil
+}
+
+func (s *Service) marginPrice(ctx context.Context, position Position, now time.Time) float64 {
+	// 1. 期货保证金按上一交易日结算价计算；取不到时退回开仓价。
+	previous, err := s.store.PreviousTradingDay(ctx, now.In(timezone.Shanghai).Format(time.DateOnly))
+	if err != nil || previous == "" || s.settlements == nil {
+		return position.EntryPrice
+	}
+	price, err := s.settlements.Settlement(ctx, position.ContractCode, previous)
+	if err != nil || price <= 0 {
+		return position.EntryPrice
+	}
+	return price
 }
 
 func (s *Service) tradingDaysToExpiry(ctx context.Context, position Position, now time.Time) (int, error) {

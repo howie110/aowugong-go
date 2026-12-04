@@ -147,6 +147,7 @@ export function FuturesPage() {
               <TableRow>
                 <TableHead>日期</TableHead>
                 <TableHead className="text-right">开仓均价</TableHead>
+                <TableHead className="text-right">昨结算价</TableHead>
                 <TableHead className="text-right">IC 收盘</TableHead>
                 <TableHead className="text-right">风险度</TableHead>
                 <TableHead className="text-right">保证金</TableHead>
@@ -159,18 +160,19 @@ export function FuturesPage() {
                   <TableRow>
                     <TableCell>{formatBeijingDate(item.trade_date)}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatNumber(position.entry_price)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{item.margin_price > 0 ? formatNumber(item.margin_price) : "-"}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatNumber(item.price)}</TableCell>
                     <TableCell className={`text-right tabular-nums ${item.risk_degree >= position.risk_threshold ? "text-red-600" : "text-emerald-600"}`}>{formatPercent(item.risk_degree)}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatMoney(item.margin)}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatMoney(item.equity)}</TableCell>
                   </TableRow>
                   <TableRow>
-                    <TableCell colSpan={6} className="border-t-0 py-1 text-xs text-muted-foreground">
+                    <TableCell colSpan={7} className="border-t-0 py-1 text-xs text-muted-foreground">
                       {riskFormula(position, item, metrics?.multiplier ?? 200)}
                     </TableCell>
                   </TableRow>
                 </Fragment>
-              )) : <EmptyRow colSpan={6} />}
+              )) : <EmptyRow colSpan={7} />}
             </TableBody>
           </Table>
           <TablePager page={riskPage} total={riskData?.total ?? 0} onChange={changeRiskPage} />
@@ -304,7 +306,11 @@ function rollStatusLabel(status: string) {
 }
 
 function riskFormula(position: FuturesPosition, item: FuturesSnapshot, multiplier: number) {
-  return `持仓保证金 = ${formatNumber(position.entry_price)} × ${formatNumber(multiplier)} × ${position.lots} × ${formatPercent(position.margin_rate)} = ${formatMoney(item.margin)}；风险度 = ${formatMoney(item.margin)} ÷ ${formatMoney(item.equity)} = ${formatPercent(item.risk_degree)}`;
+  const marginBasis = item.margin_price > 0 ? item.margin_price : 0;
+  const marginPart = marginBasis > 0
+    ? `持仓保证金 = ${formatNumber(marginBasis)} × ${formatNumber(multiplier)} × ${position.lots} × ${formatPercent(position.margin_rate)} = ${formatMoney(item.margin)}`
+    : `持仓保证金 = ${formatMoney(item.margin)}（旧记录）`;
+  return `${marginPart}；风险度 = ${formatMoney(item.margin)} ÷ ${formatMoney(item.equity)} = ${formatPercent(item.risk_degree)}`;
 }
 
 function rollFormula(item: FuturesRoll, multiplier: number) {

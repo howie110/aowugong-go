@@ -51,16 +51,17 @@ func (r *Repository) Active(ctx context.Context) (Position, error) {
 func (r *Repository) UpsertSnapshot(ctx context.Context, positionID int64, contractCode, tradeDate string, price, spot float64, metrics Metrics, now time.Time) error {
 	// 1. 同日同持仓只保留一条快照，页面刷新和定时任务可重复执行。
 	_, err := r.db.ExecContext(ctx, `INSERT INTO finance_futures_daily_snapshot(
-		position_id, trade_date, contract_code, price, spot, basis, annualized_discount,
+		position_id, trade_date, contract_code, price, spot, basis, annualized_discount, margin_price,
 		margin, equity, available, risk_degree, pnl, net_pnl, return_on_margin,
 		holding_days, trading_days_to_expiry, created_at, updated_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT(position_id, trade_date) DO UPDATE SET
 		contract_code = excluded.contract_code,
 		price = excluded.price,
 		spot = excluded.spot,
 		basis = excluded.basis,
 		annualized_discount = excluded.annualized_discount,
+		margin_price = excluded.margin_price,
 		margin = excluded.margin,
 		equity = excluded.equity,
 		available = excluded.available,
@@ -71,7 +72,7 @@ func (r *Repository) UpsertSnapshot(ctx context.Context, positionID int64, contr
 		holding_days = excluded.holding_days,
 		trading_days_to_expiry = excluded.trading_days_to_expiry,
 		updated_at = excluded.updated_at`,
-		positionID, tradeDate, contractCode, price, spot, metrics.Basis, metrics.AnnualizedDiscount,
+		positionID, tradeDate, contractCode, price, spot, metrics.Basis, metrics.AnnualizedDiscount, metrics.MarginPrice,
 		metrics.Margin, metrics.Equity, metrics.Available, metrics.RiskDegree, metrics.PnL,
 		metrics.NetPnL, metrics.ReturnOnMargin, metrics.HoldingDays, metrics.TradingDaysToExpiry,
 		appdatabase.TimestampText(now), appdatabase.TimestampText(now))
@@ -92,7 +93,7 @@ func (r *Repository) Snapshots(ctx context.Context, positionID int64, page, page
 		return SnapshotPage{}, fmt.Errorf("读取期货快照总数: %w", err)
 	}
 	rows, err := r.db.QueryContext(ctx, `SELECT id, trade_date, contract_code, price, spot, basis,
-		annualized_discount, margin, equity, available, risk_degree, pnl, net_pnl,
+		annualized_discount, margin_price, margin, equity, available, risk_degree, pnl, net_pnl,
 		return_on_margin, holding_days, trading_days_to_expiry
 		FROM finance_futures_daily_snapshot
 		WHERE position_id = ? ORDER BY trade_date DESC LIMIT ? OFFSET ?`,
@@ -105,7 +106,7 @@ func (r *Repository) Snapshots(ctx context.Context, positionID int64, page, page
 	for rows.Next() {
 		var item Snapshot
 		if err := rows.Scan(&item.ID, &item.TradeDate, &item.ContractCode, &item.Price, &item.Spot,
-			&item.Basis, &item.AnnualizedDiscount, &item.Margin, &item.Equity, &item.Available,
+			&item.Basis, &item.AnnualizedDiscount, &item.MarginPrice, &item.Margin, &item.Equity, &item.Available,
 			&item.RiskDegree, &item.PnL, &item.NetPnL, &item.ReturnOnMargin, &item.HoldingDays,
 			&item.TradingDaysToExpiry); err != nil {
 			return SnapshotPage{}, fmt.Errorf("扫描期货快照: %w", err)
@@ -185,6 +186,34 @@ func (r *Repository) MarkAlert(ctx context.Context, positionID int64, alertType,
 		return false, fmt.Errorf("读取期货提醒插入结果: %w", err)
 	}
 	return affected > 0, nil
+}
+
+// PreviousTradingDay 返回指定日期之前最近的一个交易日。
+// 输入：ctx 控制查询，date 是 YYYY-MM-DD。
+// 输出：返回上一交易日；日历缺失时回退到上一个工作日。
+// 副作用：只读数据库。
+func (r *Repository) PreviousTradingDay(ctx context.Context, date string) (string, error) {
+	// 1. 优先从交易日历读取严格早于 date 的最大开市日。
+	var previous string
+	err := r.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(cal_date), '')
+		FROM tushare_trade_cal WHERE is_open = 1 AND cal_date < ?`, date).Scan(&previous)
+	if err != nil {
+		return "", fmt.Errorf("读取上一交易日: %w", err)
+	}
+	if previous != "" {
+		return previous, nil
+	}
+
+	// 2. 未来日期不在日历时按工作日回退。
+	parsed, err := time.ParseInLocation(time.DateOnly, date, time.Local)
+	if err != nil {
+		return "", fmt.Errorf("解析交易日: %w", err)
+	}
+	for current := parsed.AddDate(0, 0, -1); ; current = current.AddDate(0, 0, -1) {
+		if current.Weekday() != time.Saturday && current.Weekday() != time.Sunday {
+			return current.Format(time.DateOnly), nil
+		}
+	}
 }
 
 // IsTradingDay 判断指定日期是否为交易日。
