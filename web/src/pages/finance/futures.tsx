@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { AlertCircle, RefreshCw } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -74,11 +74,6 @@ export function FuturesPage() {
 
   const position = overview?.position;
   const metrics = overview?.metrics;
-  const quote = overview?.quote;
-  const multiplier = metrics?.multiplier ?? 200;
-  const initialEquity = position?.initial_equity ?? 0;
-  const afterFeeEquity = initialEquity > 0 ? initialEquity - (position?.fees ?? 0) : 0;
-  const priceChange = quote && position ? quote.price - position.entry_price : null;
 
   if (!position) {
     return (
@@ -111,24 +106,12 @@ export function FuturesPage() {
           <CardTitle>收益统计</CardTitle>
           <CardDescription>当前持仓累计盈亏和年化。</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
-            <InfoRow label="初始资金" value={initialEquity > 0 ? formatMoney(initialEquity) : "-"} />
-            <InfoRow label="开仓手续费" value={formatMoney(position.fees)} />
-            <InfoRow label="开仓后权益" value={initialEquity > 0 ? formatMoney(afterFeeEquity) : "-"} />
-            <InfoRow label="IC 价格变动" value={priceChange === null ? "-" : `${formatSignedNumber(priceChange)} 点`} valueClassName={priceChange === null ? "" : valueClass(priceChange)} />
-            <InfoRow label="浮动盈亏" value={metrics ? formatSignedMoney(metrics.pnl) : "-"} valueClassName={metrics ? valueClass(metrics.pnl) : ""} />
-            <InfoRow label="净盈亏（扣手续费）" value={metrics ? formatSignedMoney(metrics.net_pnl) : "-"} valueClassName={metrics ? valueClass(metrics.net_pnl) : ""} />
-            <InfoRow label="当前权益" value={metrics ? formatMoney(metrics.equity) : "-"} />
-            <InfoRow label="保证金收益率" value={metrics ? formatPercent(metrics.return_on_margin) : "-"} valueClassName={metrics ? valueClass(metrics.return_on_margin) : ""} />
-            <InfoRow label="年化收益率" value={metrics ? formatPercent(metrics.annualized_return) : "-"} valueClassName={metrics ? valueClass(metrics.annualized_return) : ""} />
-            <InfoRow label="持有天数" value={metrics ? `${metrics.holding_days} 天` : "-"} />
-          </div>
-          {quote && metrics ? (
-            <p className="text-xs text-muted-foreground">
-              {formatMoney(initialEquity)} − {formatMoney(position.fees)} + ({formatNumber(quote.price)} − {formatNumber(position.entry_price)}) × {formatNumber(multiplier)} = {formatMoney(metrics.equity)}
-            </p>
-          ) : null}
+        <CardContent className="grid gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-5">
+          <InfoRow label="当前权益" value={metrics ? formatMoney(metrics.equity) : "-"} />
+          <InfoRow label="净盈亏（扣手续费）" value={metrics ? formatSignedMoney(metrics.net_pnl) : "-"} valueClassName={metrics ? valueClass(metrics.net_pnl) : ""} />
+          <InfoRow label="保证金收益率" value={metrics ? formatPercent(metrics.return_on_margin) : "-"} valueClassName={metrics ? valueClass(metrics.return_on_margin) : ""} />
+          <InfoRow label="年化收益率" value={metrics ? formatPercent(metrics.annualized_return) : "-"} valueClassName={metrics ? valueClass(metrics.annualized_return) : ""} />
+          <InfoRow label="持有天数" value={metrics ? `${metrics.holding_days} 天` : "-"} />
         </CardContent>
       </Card>
 
@@ -197,28 +180,35 @@ export function FuturesPage() {
                 <TableHead className="text-right">到价</TableHead>
                 <TableHead className="text-right">价差</TableHead>
                 <TableHead className="text-right">手续费</TableHead>
-                <TableHead className="text-right">权益</TableHead>
+                <TableHead className="text-right">期初权益</TableHead>
+                <TableHead className="text-right">期末权益</TableHead>
                 <TableHead className="text-right">盈亏</TableHead>
                 <TableHead className="text-right">收益率</TableHead>
-                <TableHead>备注</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {rolls.length ? rolls.map((item, index) => (
-                <TableRow key={`${item.id}-${index}`}>
-                  <TableCell><Badge variant={item.status === "planned" ? "secondary" : "outline"}>{rollStatusLabel(item.status)}</Badge></TableCell>
-                  <TableCell className="text-right tabular-nums">{item.lots} 手</TableCell>
-                  <TableCell>{rollContract(item)}</TableCell>
-                  <TableCell>{formatBeijingDate(item.executed_date || item.planned_date)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{item.from_price ? formatNumber(item.from_price) : "-"}</TableCell>
-                  <TableCell className="text-right tabular-nums">{item.to_price ? formatNumber(item.to_price) : "-"}</TableCell>
-                  <TableCell className={`text-right tabular-nums ${item.spread ? valueClass(item.spread) : ""}`}>{item.spread ? formatSignedNumber(item.spread) : "-"}</TableCell>
-                  <TableCell className="text-right tabular-nums">{item.fees ? formatMoney(item.fees) : "-"}</TableCell>
-                  <TableCell className="text-right tabular-nums">{item.equity ? formatMoney(item.equity) : "-"}</TableCell>
-                  <TableCell className={`text-right tabular-nums ${item.net_pnl ? valueClass(item.net_pnl) : ""}`}>{item.net_pnl ? formatSignedMoney(item.net_pnl) : "-"}</TableCell>
-                  <TableCell className={`text-right tabular-nums ${item.return_on_margin ? valueClass(item.return_on_margin) : ""}`}>{item.return_on_margin ? formatPercent(item.return_on_margin) : "-"}</TableCell>
-                  <TableCell className="text-muted-foreground">{item.note || "-"}</TableCell>
-                </TableRow>
+                <Fragment key={`${item.id}-${index}`}>
+                  <TableRow>
+                    <TableCell><Badge variant={item.status === "planned" ? "secondary" : "outline"}>{rollStatusLabel(item.status)}</Badge></TableCell>
+                    <TableCell className="text-right tabular-nums">{item.lots} 手</TableCell>
+                    <TableCell>{rollContract(item)}</TableCell>
+                    <TableCell>{formatBeijingDate(item.executed_date || item.planned_date)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{item.from_price ? formatNumber(item.from_price) : "-"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{item.to_price ? formatNumber(item.to_price) : "-"}</TableCell>
+                    <TableCell className={`text-right tabular-nums ${item.spread ? valueClass(item.spread) : ""}`}>{item.spread ? formatSignedNumber(item.spread) : "-"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{item.fees ? formatMoney(item.fees) : "-"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatMoney(item.opening_equity)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatMoney(item.closing_equity)}</TableCell>
+                    <TableCell className={`text-right tabular-nums ${item.pnl ? valueClass(item.pnl) : ""}`}>{item.pnl ? formatSignedMoney(item.pnl) : "-"}</TableCell>
+                    <TableCell className={`text-right tabular-nums ${item.return_on_margin ? valueClass(item.return_on_margin) : ""}`}>{item.return_on_margin ? formatPercent(item.return_on_margin) : "-"}</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell colSpan={12} className="border-t-0 py-1 text-xs text-muted-foreground">
+                      {rollFormula(item, metrics?.multiplier ?? 200)}
+                    </TableCell>
+                  </TableRow>
+                </Fragment>
               )) : <EmptyRow colSpan={12} />}
             </TableBody>
           </Table>
@@ -290,12 +280,27 @@ function valueClass(value: number) {
 }
 
 function rollContract(item: FuturesRoll) {
+  if (item.status === "holding") return `${item.to_contract}（持有）`;
   return `${item.from_contract || "-"} → ${item.to_contract}`;
 }
 
 function rollStatusLabel(status: string) {
   if (status === "planned") return "计划";
   if (status === "open") return "开仓";
+  if (status === "holding") return "持有";
   if (status === "done") return "已执行";
   return status;
+}
+
+function rollFormula(item: FuturesRoll, multiplier: number) {
+  if (item.status === "open") {
+    return `初始开仓：${formatMoney(item.opening_equity)} − (${formatMoney(item.exchange_fee)} + ${formatMoney(item.fixed_fee)}) = ${formatMoney(item.closing_equity)}`;
+  }
+  if (item.status === "holding") {
+    return `最新收盘：${formatMoney(item.opening_equity)} + (${formatNumber(item.to_price)} − ${formatNumber(item.from_price)}) × ${formatNumber(multiplier)} = ${formatMoney(item.closing_equity)}`;
+  }
+  if (item.status === "planned") {
+    return `计划移仓：${formatMoney(item.opening_equity)} − (${formatMoney(item.exchange_fee)} + ${formatMoney(item.fixed_fee)}) = ${formatMoney(item.closing_equity)}（估算）`;
+  }
+  return `${rollStatusLabel(item.status)}：${formatMoney(item.opening_equity)} − ${formatMoney(item.fees)} = ${formatMoney(item.closing_equity)}${item.note ? `；${item.note}` : ""}`;
 }

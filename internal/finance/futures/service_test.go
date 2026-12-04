@@ -145,20 +145,29 @@ func TestCheckRolloverOutsideWindowDoesNotAlert(t *testing.T) {
 	}
 }
 
-func TestRollsIncludesFuturePlanAndInitialOpen(t *testing.T) {
+func TestRollsIncludesOpenHoldingAndFuture(t *testing.T) {
 	store := &fakeStore{position: testPosition(), has: true, alerts: map[string]bool{}, days: 70}
-	service := NewService(store, fakeQuotes{}, func() time.Time {
-		return time.Date(2026, 12, 3, 9, 0, 0, 0, time.FixedZone("CST", 8*3600))
+	service := NewService(store, fakeQuotes{
+		futures: client.Quote{Price: 6399.8},
+		spot:    client.Quote{Price: 6594.307},
+	}, func() time.Time {
+		return time.Date(2026, 12, 4, 15, 10, 0, 0, time.FixedZone("CST", 8*3600))
 	})
 	rows, err := service.Rolls(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 2 || rows[0].Status != "planned" || rows[0].ToContract != "IC2706" {
+	if len(rows) != 3 {
 		t.Fatalf("rows = %+v", rows)
 	}
-	if rows[1].Status != "open" || rows[1].ToContract != "IC2703" || rows[1].ToPrice != 6349.8 || rows[1].Equity != 500935.76 {
-		t.Fatalf("open row = %+v", rows[1])
+	if rows[0].Status != "open" || rows[0].ToContract != "IC2703" || rows[0].OpeningEquity != 500935.76 || rows[0].ClosingEquity != 500903.92 {
+		t.Fatalf("open row = %+v", rows[0])
+	}
+	if rows[1].Status != "holding" || rows[1].ClosingEquity != 510903.92 || rows[1].PnL != 10000 {
+		t.Fatalf("holding row = %+v", rows[1])
+	}
+	if rows[2].Status != "planned" || rows[2].ToContract != "IC2706" || rows[2].OpeningEquity != 510903.92 || rows[2].Fees != 63.68 {
+		t.Fatalf("planned row = %+v", rows[2])
 	}
 }
 

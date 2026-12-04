@@ -105,6 +105,11 @@ export type FuturesRoll = {
   to_price: number;
   spread: number;
   fees: number;
+  exchange_fee: number;
+  fixed_fee: number;
+  opening_equity: number;
+  closing_equity: number;
+  price_change: number;
   equity: number;
   pnl: number;
   net_pnl: number;

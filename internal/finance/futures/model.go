@@ -110,6 +110,11 @@ type Roll struct {
 	ToPrice        float64 `json:"to_price"`
 	Spread         float64 `json:"spread"`
 	Fees           float64 `json:"fees"`
+	ExchangeFee    float64 `json:"exchange_fee"`
+	FixedFee       float64 `json:"fixed_fee"`
+	OpeningEquity  float64 `json:"opening_equity"`
+	ClosingEquity  float64 `json:"closing_equity"`
+	PriceChange    float64 `json:"price_change"`
 	Equity         float64 `json:"equity"`
 	PnL            float64 `json:"pnl"`
 	NetPnL         float64 `json:"net_pnl"`

@@ -143,7 +143,7 @@ func (s *Service) Rolls(ctx context.Context) ([]Roll, error) {
 		return nil, err
 	}
 
-	// 2. 当前合约生成一条未来计划，历史记录排在其后。
+	// 2. 按“开仓 → 持有 → 未来移仓”的顺序构建可推导的权益链。
 	next, err := NextContract(position.ContractCode)
 	if err != nil {
 		return nil, err
@@ -162,52 +162,78 @@ func (s *Service) Rolls(ctx context.Context) ([]Roll, error) {
 	if toErr == nil {
 		toPrice = toQuote.Price
 	}
-	currentEquity := position.AccountEquity
-	if multiplier, err := ContractMultiplier(position.ContractCode); err == nil && fromPrice > 0 {
-		currentEquity += (fromPrice - position.EquityPrice) * multiplier * float64(position.Lots)
-	}
 	initialEquity := position.InitialEquity
 	if initialEquity <= 0 {
 		initialEquity = position.AccountEquity
 	}
+	multiplier, _ := ContractMultiplier(position.ContractCode)
+	feeBase := position.EntryPrice * multiplier * float64(position.Lots)
+	exchangeFeePerSide := feeBase * exchangeFeeRate
+	fixedFeePerSide := position.Fees - exchangeFeePerSide
+	if fixedFeePerSide < 0 {
+		fixedFeePerSide = 0
+	}
+	afterFeeEquity := initialEquity - position.Fees
+
 	var currentMetrics *Metrics
 	if fromErr == nil {
 		if calculated, err := Calculate(position, fromQuote, client.Quote{}, s.now(), tradingDays); err == nil {
 			currentMetrics = &calculated
 		}
 	}
-	feePerLot := position.Fees / float64(max(position.Lots, 1))
-	future := Roll{
-		Lots: position.Lots, FromContract: position.ContractCode, ToContract: next,
-		PlannedDate: expiry.Format(time.DateOnly), FromPrice: fromPrice, ToPrice: toPrice,
-		Spread: toPrice - fromPrice, Fees: feePerLot * 2 * float64(position.Lots),
-		Equity: currentEquity, Status: "planned",
-		Note: fmt.Sprintf("剩余 %d 个交易日，准备窗口 %d 个交易日", tradingDays, position.RolloverTradingDays),
+	currentEquity := position.AccountEquity
+	if currentMetrics != nil {
+		currentEquity = currentMetrics.Equity
+	} else if initialEquity > 0 {
+		currentEquity = afterFeeEquity
 	}
-	rows := []Roll{future}
+	currentDate := s.now().In(timezone.Shanghai).Format(time.DateOnly)
+	if fromErr == nil && !fromQuote.QuoteAt.IsZero() {
+		currentDate = fromQuote.QuoteAt.In(timezone.Shanghai).Format(time.DateOnly)
+	}
+
+	rows := make([]Roll, 0, 3)
 	if len(history) == 0 {
-		// 2. 没有历史移仓时，把当前持仓的首次开仓作为上一行。
 		entryAt, err := ParseEntryTime(position.EntryAt)
 		if err != nil {
 			return nil, err
 		}
-		open := Roll{
+		rows = append(rows, Roll{
 			Lots: position.Lots, FromContract: "-", ToContract: position.ContractCode,
 			ExecutedDate: entryAt.Format(time.DateOnly), ToPrice: position.EntryPrice,
-			Fees: position.Fees, Equity: initialEquity, Status: "open", Note: "初始开仓",
-		}
-		if currentMetrics != nil {
-			open.PnL = currentMetrics.PnL
-			open.NetPnL = currentMetrics.NetPnL
-			open.ReturnOnMargin = currentMetrics.ReturnOnMargin
-		}
-		rows = append(rows, open)
+			Fees: position.Fees, ExchangeFee: exchangeFeePerSide, FixedFee: fixedFeePerSide,
+			OpeningEquity: initialEquity, ClosingEquity: afterFeeEquity, Equity: afterFeeEquity,
+			Status: "open", Note: "初始开仓",
+		})
 	} else {
 		for index := range history {
 			history[index].Lots = position.Lots
 		}
 		rows = append(rows, history...)
 	}
+
+	if currentMetrics != nil {
+		rows = append(rows, Roll{
+			Lots: position.Lots, FromContract: position.ContractCode, ToContract: position.ContractCode,
+			ExecutedDate: currentDate, FromPrice: position.EntryPrice, ToPrice: fromPrice,
+			Spread: fromPrice - position.EntryPrice, OpeningEquity: afterFeeEquity, ClosingEquity: currentEquity,
+			Equity: currentEquity, PriceChange: fromPrice - position.EntryPrice,
+			PnL: currentMetrics.PnL, NetPnL: currentMetrics.NetPnL, ReturnOnMargin: currentMetrics.ReturnOnMargin,
+			Status: "holding", Note: "最新收盘",
+		})
+	}
+
+	futureExchangeFee := exchangeFeePerSide * 2
+	futureFixedFee := fixedFeePerSide * 2
+	futureFees := futureExchangeFee + futureFixedFee
+	rows = append(rows, Roll{
+		Lots: position.Lots, FromContract: position.ContractCode, ToContract: next,
+		PlannedDate: expiry.Format(time.DateOnly), FromPrice: fromPrice, ToPrice: toPrice,
+		Spread: toPrice - fromPrice, Fees: futureFees, ExchangeFee: futureExchangeFee, FixedFee: futureFixedFee,
+		OpeningEquity: currentEquity, ClosingEquity: currentEquity - futureFees, Equity: currentEquity - futureFees,
+		PriceChange: toPrice - fromPrice, Status: "planned",
+		Note: fmt.Sprintf("剩余 %d 个交易日，准备窗口 %d 个交易日", tradingDays, position.RolloverTradingDays),
+	})
 	return rows, nil
 }
 
