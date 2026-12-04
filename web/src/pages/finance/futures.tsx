@@ -309,7 +309,7 @@ function riskFormula(position: FuturesPosition, item: FuturesSnapshot, multiplie
   const marginBasis = item.margin_price > 0 ? item.margin_price : 0;
   const marginPart = marginBasis > 0
     ? `持仓保证金 = ${formatNumber(marginBasis)} × ${formatNumber(multiplier)} × ${position.lots} × ${formatPercent(position.margin_rate)} = ${formatMoney(item.margin)}`
-    : `持仓保证金 = ${formatMoney(item.margin)}（旧记录）`;
+    : `持仓保证金 = ${formatMoney(item.margin)}`;
   return `${marginPart}；风险度 = ${formatMoney(item.margin)} ÷ ${formatMoney(item.equity)} = ${formatPercent(item.risk_degree)}`;
 }
 
