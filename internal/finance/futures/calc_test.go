@@ -15,8 +15,8 @@ func TestCalculateMatchesBrokerRiskDegree(t *testing.T) {
 		EquityPrice: 6382.2, EquityAt: "2026-12-01 14:40:00",
 		MarginRate: 0.15, Fees: 31.84, RiskThreshold: 0.60,
 	}
-	quote := client.EastmoneyQuote{Price: 6382.2}
-	spot := client.EastmoneyQuote{Price: 6595.18}
+	quote := client.Quote{Price: 6382.2}
+	spot := client.Quote{Price: 6595.18}
 	now, _ := time.ParseInLocation("2006-01-02 15:04:05", "2026-12-03 14:40:00", time.FixedZone("CST", 8*3600))
 	metrics, err := Calculate(position, quote, spot, now, 70)
 	if err != nil {
@@ -53,7 +53,7 @@ func TestCalculateWorksWithoutSpot(t *testing.T) {
 		MarginRate: 0.15, Fees: 31.84, RiskThreshold: 0.60,
 	}
 	now, _ := time.ParseInLocation("2006-01-02 15:04:05", "2026-12-03 14:40:00", time.FixedZone("CST", 8*3600))
-	metrics, err := Calculate(position, client.EastmoneyQuote{Price: 6382.2}, client.EastmoneyQuote{}, now, 0)
+	metrics, err := Calculate(position, client.Quote{Price: 6382.2}, client.Quote{}, now, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

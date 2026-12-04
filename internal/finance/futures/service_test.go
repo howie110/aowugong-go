@@ -59,15 +59,15 @@ func (f *fakeStore) Rolls(context.Context, int64) ([]Roll, error) {
 }
 
 type fakeQuotes struct {
-	futures client.EastmoneyQuote
-	spot    client.EastmoneyQuote
+	futures client.Quote
+	spot    client.Quote
 	spotErr error
 }
 
-func (f fakeQuotes) FuturesQuote(context.Context, string) (client.EastmoneyQuote, error) {
+func (f fakeQuotes) FuturesQuote(context.Context, string) (client.Quote, error) {
 	return f.futures, nil
 }
-func (f fakeQuotes) IndexQuote(context.Context, string) (client.EastmoneyQuote, error) {
+func (f fakeQuotes) IndexQuote(context.Context, string) (client.Quote, error) {
 	return f.spot, f.spotErr
 }
 
@@ -84,8 +84,8 @@ func TestCheckRiskAlertsOncePerDay(t *testing.T) {
 	store := &fakeStore{position: testPosition(), has: true, alerts: map[string]bool{}, days: 70}
 	now := time.Date(2026, 12, 3, 15, 10, 0, 0, time.FixedZone("CST", 8*3600))
 	service := NewService(store, fakeQuotes{
-		futures: client.EastmoneyQuote{Price: 5000},
-		spot:    client.EastmoneyQuote{Price: 5100},
+		futures: client.Quote{Price: 5000},
+		spot:    client.Quote{Price: 5100},
 	}, func() time.Time { return now })
 
 	first, err := service.CheckRisk(context.Background())
@@ -107,8 +107,8 @@ func TestCheckRiskAlertsOncePerDay(t *testing.T) {
 func TestCheckRiskBelowThresholdDoesNotAlert(t *testing.T) {
 	store := &fakeStore{position: testPosition(), has: true, alerts: map[string]bool{}, days: 70}
 	service := NewService(store, fakeQuotes{
-		futures: client.EastmoneyQuote{Price: 6382.2},
-		spot:    client.EastmoneyQuote{Price: 6595.18},
+		futures: client.Quote{Price: 6382.2},
+		spot:    client.Quote{Price: 6595.18},
 	}, func() time.Time { return time.Date(2026, 12, 3, 15, 10, 0, 0, time.FixedZone("CST", 8*3600)) })
 	result, err := service.CheckRisk(context.Background())
 	if err != nil {
@@ -165,7 +165,7 @@ func TestRollsIncludesFuturePlanAndInitialOpen(t *testing.T) {
 func TestOverviewKeepsRiskWhenSpotFails(t *testing.T) {
 	store := &fakeStore{position: testPosition(), has: true, alerts: map[string]bool{}, days: 70}
 	service := NewService(store, fakeQuotes{
-		futures: client.EastmoneyQuote{Price: 6382.2},
+		futures: client.Quote{Price: 6382.2},
 		spotErr: errors.New("spot unavailable"),
 	}, func() time.Time { return time.Date(2026, 12, 3, 15, 10, 0, 0, time.FixedZone("CST", 8*3600)) })
 	overview, err := service.Overview(context.Background())

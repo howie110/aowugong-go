@@ -24,24 +24,19 @@ func TestSinaFuturesClientParsesHistoryRow(t *testing.T) {
 	}
 }
 
-func TestFallbackQuoteClientUsesSinaWhenPrimaryFails(t *testing.T) {
-	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "blocked", http.StatusForbidden)
+func TestSinaFuturesClientParsesIndexRow(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		if request.URL.Query().Get("symbol") != "sh000905" {
+			t.Errorf("symbol = %q", request.URL.Query().Get("symbol"))
+		}
+		_, _ = w.Write([]byte(`[{"day":"2026-12-03","open":"6557.336","close":"6594.307"}]`))
 	}))
-	defer primary.Close()
-	sina := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`<table><tr><td><div align="center">2026-12-03</div></td><td><div align="center">6399.800</div></td></tr></table>`))
-	}))
-	defer sina.Close()
-	client := &FallbackQuoteClient{
-		Primary:  NewEastmoneyClientWithBaseURL(primary.URL, nil),
-		Fallback: NewSinaFuturesClientWithBaseURL(sina.URL, nil),
-	}
-	quote, err := client.FuturesQuote(context.Background(), "IC2703")
+	defer server.Close()
+	quote, err := NewSinaFuturesClientWithBaseURLs("https://example.invalid", server.URL, nil).IndexQuote(context.Background(), "000905")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if quote.Price != 6399.8 || quote.Source != "sina_history" {
+	if quote.Price != 6594.307 || quote.Source != "sina_index" || quote.QuoteAt.Format("2006-01-02") != "2026-12-03" {
 		t.Fatalf("quote = %+v", quote)
 	}
 }

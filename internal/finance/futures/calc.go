@@ -14,7 +14,7 @@ const exchangeFeeRate = 0.000023
 // 输入：position 是持仓参数，quote 是期货行情，spot 是中证500现货，now 是计算时点。
 // 输出：返回页面和提醒共用的指标；持仓或行情无效时返回错误。
 // 副作用：无，只做纯计算。
-func Calculate(position Position, quote client.EastmoneyQuote, spot client.EastmoneyQuote, now time.Time, tradingDaysToExpiry int) (Metrics, error) {
+func Calculate(position Position, quote client.Quote, spot client.Quote, now time.Time, tradingDaysToExpiry int) (Metrics, error) {
 	// 1. 校验合约和价格，避免把无效行情算成零风险。
 	multiplier, err := ContractMultiplier(position.ContractCode)
 	if err != nil {

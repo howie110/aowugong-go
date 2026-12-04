@@ -32,8 +32,8 @@ type Store interface {
 
 // QuoteSource 定义期货和指数行情读取能力。
 type QuoteSource interface {
-	FuturesQuote(ctx context.Context, contract string) (client.EastmoneyQuote, error)
-	IndexQuote(ctx context.Context, code string) (client.EastmoneyQuote, error)
+	FuturesQuote(ctx context.Context, contract string) (client.Quote, error)
+	IndexQuote(ctx context.Context, code string) (client.Quote, error)
 }
 
 // Service 统一处理持仓保存、页面概览和每日提醒检查。
@@ -94,11 +94,15 @@ func (s *Service) Refresh(ctx context.Context) (Overview, error) {
 
 	// 2. 每个交易日只保留一条快照，页面刷新和定时任务可重复执行。
 	now := s.now().In(timezone.Shanghai)
+	tradeDate := now.Format(time.DateOnly)
+	if !overview.Quote.QuoteAt.IsZero() {
+		tradeDate = overview.Quote.QuoteAt.In(timezone.Shanghai).Format(time.DateOnly)
+	}
 	spot := 0.0
 	if overview.Spot != nil {
 		spot = overview.Spot.Price
 	}
-	if err := s.store.UpsertSnapshot(ctx, position.ID, position.ContractCode, now.Format(time.DateOnly),
+	if err := s.store.UpsertSnapshot(ctx, position.ID, position.ContractCode, tradeDate,
 		overview.Quote.Price, spot, *overview.Metrics, now); err != nil {
 		return Overview{}, fmt.Errorf("保存期货每日快照: %w", err)
 	}
@@ -168,7 +172,7 @@ func (s *Service) Rolls(ctx context.Context) ([]Roll, error) {
 	}
 	var currentMetrics *Metrics
 	if fromErr == nil {
-		if calculated, err := Calculate(position, fromQuote, client.EastmoneyQuote{}, s.now(), tradingDays); err == nil {
+		if calculated, err := Calculate(position, fromQuote, client.Quote{}, s.now(), tradingDays); err == nil {
 			currentMetrics = &calculated
 		}
 	}
@@ -325,7 +329,7 @@ func (s *Service) overviewForPosition(ctx context.Context, position Position) (O
 
 	// 2. 中证500只用于基差和贴水展示，失败时保留风险计算结果。
 	spot, spotErr := s.quotes.IndexQuote(ctx, csi500Code)
-	var spotValue client.EastmoneyQuote
+	var spotValue client.Quote
 	overview := Overview{Position: &position, BrokerName: defaultBrokerName, FeeRate: feeRate, FeeMultiple: feeMultiple, Quote: &quote}
 	if spotErr != nil {
 		overview.SpotError = spotErr.Error()
