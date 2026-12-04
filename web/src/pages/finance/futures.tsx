@@ -23,7 +23,6 @@ const PAGE_SIZE = 5;
 export function FuturesPage() {
   const [overview, setOverview] = useState<FuturesOverview | null>(null);
   const [riskData, setRiskData] = useState<FuturesSnapshotPage | null>(null);
-  const [latestRisk, setLatestRisk] = useState<FuturesSnapshot | null>(null);
   const [rolls, setRolls] = useState<FuturesRoll[]>([]);
   const [riskPage, setRiskPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
@@ -43,7 +42,6 @@ export function FuturesPage() {
         fetchFuturesRolls(),
       ]);
       setRiskData(risk);
-      setLatestRisk(risk.items[0] ?? null);
       setRolls(rollRows);
       setRiskPage(1);
     } catch (loadError) {
@@ -58,9 +56,6 @@ export function FuturesPage() {
     try {
       const data = await fetchFuturesSnapshots(page, PAGE_SIZE);
       setRiskData(data);
-      if (page === 1) {
-        setLatestRisk(data.items[0] ?? null);
-      }
     } catch (pageError) {
       setError(pageError instanceof Error ? pageError.message : "读取风险快照失败");
     }
@@ -170,11 +165,6 @@ export function FuturesPage() {
               )) : <EmptyRow colSpan={5} />}
             </TableBody>
           </Table>
-          {latestRisk ? (
-            <p className="text-xs text-muted-foreground">
-              中证500 {latestRisk.spot > 0 ? formatNumber(latestRisk.spot) : "-"}，基差 {formatSignedNumber(latestRisk.basis)}，年化贴水 {formatPercent(latestRisk.annualized_discount)}（仅用于观察贴水，不参与风险度计算）。
-            </p>
-          ) : null}
           <TablePager page={riskPage} total={riskData?.total ?? 0} onChange={changeRiskPage} />
         </CardContent>
       </Card>
@@ -231,13 +221,6 @@ export function FuturesPage() {
         </CardContent>
       </Card>
 
-      {overview?.spot_error ? (
-        <Alert variant="destructive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertTitle>中证500行情不可用</AlertTitle>
-          <AlertDescription>{overview.spot_error}</AlertDescription>
-        </Alert>
-      ) : null}
     </div>
   );
 }
