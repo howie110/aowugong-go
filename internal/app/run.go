@@ -349,7 +349,10 @@ func newTaskServices(cfg config.Config, db *sql.DB) taskServices {
 		}),
 		futures: futures.NewService(
 			futures.NewRepository(db),
-			client.NewEastmoneyClient(&http.Client{Timeout: 15 * time.Second}),
+			&client.FallbackQuoteClient{
+				Primary:  client.NewEastmoneyClient(&http.Client{Timeout: 15 * time.Second}),
+				Fallback: client.NewSinaFuturesClient(&http.Client{Timeout: 20 * time.Second}),
+			},
 			nil,
 		),
 		notification: notification.NewService(notification.NewRepository(db), client.NewWeComBotClient(cfg.Clients.WeComBot, nil)),

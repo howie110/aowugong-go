@@ -152,7 +152,7 @@ export function FuturesPage() {
                   <TableCell>{formatBeijingDate(item.trade_date)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatNumber(item.price)}</TableCell>
                   <TableCell className="text-right tabular-nums">{item.spot > 0 ? formatNumber(item.spot) : "-"}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatSignedNumber(item.basis)}</TableCell>
+                  <TableCell className={`text-right tabular-nums ${valueClass(item.basis)}`}>{formatSignedNumber(item.basis)}</TableCell>
                   <TableCell className={`text-right tabular-nums ${item.risk_degree >= position.risk_threshold ? "text-red-600" : "text-emerald-600"}`}>{formatPercent(item.risk_degree)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatMoney(item.margin)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatMoney(item.equity)}</TableCell>
@@ -196,7 +196,7 @@ export function FuturesPage() {
                   <TableCell>{formatBeijingDate(item.executed_date || item.planned_date)}</TableCell>
                   <TableCell className="text-right tabular-nums">{item.from_price ? formatNumber(item.from_price) : "-"}</TableCell>
                   <TableCell className="text-right tabular-nums">{item.to_price ? formatNumber(item.to_price) : "-"}</TableCell>
-                  <TableCell className="text-right tabular-nums">{item.spread ? formatSignedNumber(item.spread) : "-"}</TableCell>
+                  <TableCell className={`text-right tabular-nums ${item.spread ? valueClass(item.spread) : ""}`}>{item.spread ? formatSignedNumber(item.spread) : "-"}</TableCell>
                   <TableCell className="text-right tabular-nums">{item.fees ? formatMoney(item.fees) : "-"}</TableCell>
                   <TableCell className="text-right tabular-nums">{item.equity ? formatMoney(item.equity) : "-"}</TableCell>
                   <TableCell className={`text-right tabular-nums ${item.net_pnl ? valueClass(item.net_pnl) : ""}`}>{item.net_pnl ? formatSignedMoney(item.net_pnl) : "-"}</TableCell>
