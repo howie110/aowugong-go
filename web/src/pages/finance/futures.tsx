@@ -12,7 +12,9 @@ import {
   fetchFuturesSnapshots,
   refreshFuturesOverview,
   type FuturesOverview,
+  type FuturesPosition,
   type FuturesRoll,
+  type FuturesSnapshot,
   type FuturesSnapshotPage,
 } from "@/lib/futures";
 
@@ -21,6 +23,7 @@ const PAGE_SIZE = 5;
 export function FuturesPage() {
   const [overview, setOverview] = useState<FuturesOverview | null>(null);
   const [riskData, setRiskData] = useState<FuturesSnapshotPage | null>(null);
+  const [latestRisk, setLatestRisk] = useState<FuturesSnapshot | null>(null);
   const [rolls, setRolls] = useState<FuturesRoll[]>([]);
   const [riskPage, setRiskPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
@@ -40,6 +43,7 @@ export function FuturesPage() {
         fetchFuturesRolls(),
       ]);
       setRiskData(risk);
+      setLatestRisk(risk.items[0] ?? null);
       setRolls(rollRows);
       setRiskPage(1);
     } catch (loadError) {
@@ -52,7 +56,11 @@ export function FuturesPage() {
   async function changeRiskPage(page: number) {
     setRiskPage(page);
     try {
-      setRiskData(await fetchFuturesSnapshots(page, PAGE_SIZE));
+      const data = await fetchFuturesSnapshots(page, PAGE_SIZE);
+      setRiskData(data);
+      if (page === 1) {
+        setLatestRisk(data.items[0] ?? null);
+      }
     } catch (pageError) {
       setError(pageError instanceof Error ? pageError.message : "读取风险快照失败");
     }
@@ -138,8 +146,6 @@ export function FuturesPage() {
               <TableRow>
                 <TableHead>日期</TableHead>
                 <TableHead className="text-right">IC 收盘</TableHead>
-                <TableHead className="text-right">中证500</TableHead>
-                <TableHead className="text-right">基差</TableHead>
                 <TableHead className="text-right">风险度</TableHead>
                 <TableHead className="text-right">保证金</TableHead>
                 <TableHead className="text-right">动态权益</TableHead>
@@ -147,18 +153,28 @@ export function FuturesPage() {
             </TableHeader>
             <TableBody>
               {riskData?.items.length ? riskData.items.map((item) => (
-                <TableRow key={item.id}>
-                  <TableCell>{formatBeijingDate(item.trade_date)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatNumber(item.price)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{item.spot > 0 ? formatNumber(item.spot) : "-"}</TableCell>
-                  <TableCell className={`text-right tabular-nums ${valueClass(item.basis)}`}>{formatSignedNumber(item.basis)}</TableCell>
-                  <TableCell className={`text-right tabular-nums ${item.risk_degree >= position.risk_threshold ? "text-red-600" : "text-emerald-600"}`}>{formatPercent(item.risk_degree)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatMoney(item.margin)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatMoney(item.equity)}</TableCell>
-                </TableRow>
-              )) : <EmptyRow colSpan={7} />}
+                <Fragment key={item.id}>
+                  <TableRow>
+                    <TableCell>{formatBeijingDate(item.trade_date)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatNumber(item.price)}</TableCell>
+                    <TableCell className={`text-right tabular-nums ${item.risk_degree >= position.risk_threshold ? "text-red-600" : "text-emerald-600"}`}>{formatPercent(item.risk_degree)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatMoney(item.margin)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatMoney(item.equity)}</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell colSpan={5} className="border-t-0 py-1 text-xs text-muted-foreground">
+                      {riskFormula(position, item, metrics?.multiplier ?? 200)}
+                    </TableCell>
+                  </TableRow>
+                </Fragment>
+              )) : <EmptyRow colSpan={5} />}
             </TableBody>
           </Table>
+          {latestRisk ? (
+            <p className="text-xs text-muted-foreground">
+              中证500 {latestRisk.spot > 0 ? formatNumber(latestRisk.spot) : "-"}，基差 {formatSignedNumber(latestRisk.basis)}，年化贴水 {formatPercent(latestRisk.annualized_discount)}（仅用于观察贴水，不参与风险度计算）。
+            </p>
+          ) : null}
           <TablePager page={riskPage} total={riskData?.total ?? 0} onChange={changeRiskPage} />
         </CardContent>
       </Card>
@@ -290,6 +306,10 @@ function rollStatusLabel(status: string) {
   if (status === "holding") return "持有";
   if (status === "done") return "已执行";
   return status;
+}
+
+function riskFormula(position: FuturesPosition, item: FuturesSnapshot, multiplier: number) {
+  return `持仓保证金 = ${formatNumber(position.entry_price)} × ${formatNumber(multiplier)} × ${position.lots} × ${formatPercent(position.margin_rate)} = ${formatMoney(item.margin)}；风险度 = ${formatMoney(item.margin)} ÷ ${formatMoney(item.equity)} = ${formatPercent(item.risk_degree)}`;
 }
 
 function rollFormula(item: FuturesRoll, multiplier: number) {
