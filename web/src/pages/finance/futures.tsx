@@ -116,15 +116,13 @@ export function FuturesPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>主信息</CardTitle>
+          <CardTitle>期货账户</CardTitle>
           <CardDescription>账户和合约的基础参数。</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
+        <CardContent className="grid gap-x-8 gap-y-3 sm:grid-cols-3">
           <InfoRow label="期货公司" value={overview?.broker_name || "-"} />
           <InfoRow label="保证金率" value={formatPercent(position.margin_rate)} />
-          <InfoRow label="手续费率" value={formatFeeMultiple(overview?.fee_multiple)} />
-          <InfoRow label="风险阈值" value={formatPercent(position.risk_threshold)} />
-          <InfoRow label="移仓准备" value={`${position.rollover_trading_days} 个交易日`} />
+          <InfoRow label="手续费率" value={formatFeeModel(overview?.fee_fixed)} />
         </CardContent>
       </Card>
 
@@ -259,8 +257,12 @@ function formatPercent(value?: number) {
   return `${((value ?? 0) * 100).toFixed(2)}%`;
 }
 
-function formatFeeMultiple(value?: number) {
-  return value && value > 0 ? `${value.toFixed(2)} 倍交易所` : "-";
+function formatFeeModel(fixed?: number) {
+  const exchange = "交易所 0.0023%";
+  if (!fixed || fixed <= 0) {
+    return `${exchange} + 期货公司固定 IC 待确认`;
+  }
+  return `${exchange} + 期货公司固定 IC ${formatMoney(fixed)} 元（待确认）`;
 }
 
 function valueClass(value: number) {

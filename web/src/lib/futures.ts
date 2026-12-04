@@ -44,6 +44,7 @@ export type FuturesMetrics = {
   return_on_margin: number;
   fee_rate: number;
   fee_multiple: number;
+  fee_fixed: number;
   annualized_return: number;
   holding_days: number;
   expiry_date: string;
@@ -59,6 +60,7 @@ export type FuturesOverview = {
   broker_name?: string;
   fee_rate: number;
   fee_multiple: number;
+  fee_fixed: number;
   quote?: FuturesQuote;
   spot?: FuturesQuote;
   spot_error?: string;

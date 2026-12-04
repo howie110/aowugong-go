@@ -319,18 +319,18 @@ func (s *Service) CheckRollover(ctx context.Context) (CheckResult, error) {
 
 func (s *Service) overviewForPosition(ctx context.Context, position Position) (Overview, error) {
 	// 0. 费率只依赖持仓参数，即使行情失败也返回。
-	feeRate, feeMultiple := feeStats(position)
+	feeRate, feeMultiple, feeFixed := feeStats(position)
 
 	// 1. 期货行情是风险计算的必需数据；行情失败时保留持仓，让页面可以显式提示。
 	quote, err := s.quotes.FuturesQuote(ctx, position.ContractCode)
 	if err != nil {
-		return Overview{Position: &position, BrokerName: defaultBrokerName, FeeRate: feeRate, FeeMultiple: feeMultiple, QuoteError: err.Error()}, nil
+		return Overview{Position: &position, BrokerName: defaultBrokerName, FeeRate: feeRate, FeeMultiple: feeMultiple, FeeFixed: feeFixed, QuoteError: err.Error()}, nil
 	}
 
 	// 2. 中证500只用于基差和贴水展示，失败时保留风险计算结果。
 	spot, spotErr := s.quotes.IndexQuote(ctx, csi500Code)
 	var spotValue client.Quote
-	overview := Overview{Position: &position, BrokerName: defaultBrokerName, FeeRate: feeRate, FeeMultiple: feeMultiple, Quote: &quote}
+	overview := Overview{Position: &position, BrokerName: defaultBrokerName, FeeRate: feeRate, FeeMultiple: feeMultiple, FeeFixed: feeFixed, Quote: &quote}
 	if spotErr != nil {
 		overview.SpotError = spotErr.Error()
 	} else {

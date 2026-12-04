@@ -45,6 +45,7 @@ type Metrics struct {
 	ReturnOnMargin      float64 `json:"return_on_margin"`
 	FeeRate             float64 `json:"fee_rate"`
 	FeeMultiple         float64 `json:"fee_multiple"`
+	FeeFixed            float64 `json:"fee_fixed"`
 	AnnualizedReturn    float64 `json:"annualized_return"`
 	HoldingDays         int     `json:"holding_days"`
 	ExpiryDate          string  `json:"expiry_date"`
@@ -61,6 +62,7 @@ type Overview struct {
 	BrokerName  string        `json:"broker_name,omitempty"`
 	FeeRate     float64       `json:"fee_rate"`
 	FeeMultiple float64       `json:"fee_multiple"`
+	FeeFixed    float64       `json:"fee_fixed"`
 	Quote       *client.Quote `json:"quote,omitempty"`
 	Spot        *client.Quote `json:"spot,omitempty"`
 	SpotError   string        `json:"spot_error,omitempty"`

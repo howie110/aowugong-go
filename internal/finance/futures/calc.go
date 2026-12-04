@@ -49,7 +49,7 @@ func Calculate(position Position, quote client.Quote, spot client.Quote, now tim
 	if margin > 0 {
 		returnOnMargin = netPnL / margin
 	}
-	feeRate, feeMultiple := feeStats(position)
+	feeRate, feeMultiple, feeFixed := feeStats(position)
 	entryAt, err := ParseEntryTime(position.EntryAt)
 	if err != nil {
 		return Metrics{}, err
@@ -109,6 +109,7 @@ func Calculate(position Position, quote client.Quote, spot client.Quote, now tim
 		ReturnOnMargin:      returnOnMargin,
 		FeeRate:             feeRate,
 		FeeMultiple:         feeMultiple,
+		FeeFixed:            feeFixed,
 		AnnualizedReturn:    annualizedReturn,
 		HoldingDays:         holdingDays,
 		ExpiryDate:          expiry.Format("2006-01-02"),
@@ -120,20 +121,24 @@ func Calculate(position Position, quote client.Quote, spot client.Quote, now tim
 	}, nil
 }
 
-func feeStats(position Position) (float64, float64) {
+func feeStats(position Position) (float64, float64, float64) {
 	// 1. 以开仓名义价值反推实际费率，再换算为交易所费率的倍数。
 	multiplier, err := ContractMultiplier(position.ContractCode)
 	if err != nil || position.EntryPrice <= 0 || position.Lots <= 0 {
-		return 0, 0
+		return 0, 0, 0
 	}
 	base := position.EntryPrice * multiplier * float64(position.Lots)
 	if base <= 0 {
-		return 0, 0
+		return 0, 0, 0
 	}
 	rate := position.Fees / base
 	multiple := 0.0
 	if exchangeFeeRate > 0 {
 		multiple = rate / exchangeFeeRate
 	}
-	return rate, multiple
+	fixed := position.Fees - base*exchangeFeeRate
+	if fixed < 0 {
+		fixed = 0
+	}
+	return rate, multiple, fixed
 }
