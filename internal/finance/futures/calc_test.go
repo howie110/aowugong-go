@@ -61,3 +61,22 @@ func TestCalculateWorksWithoutSpot(t *testing.T) {
 		t.Errorf("basis = %f annualized = %f", metrics.Basis, metrics.AnnualizedDiscount)
 	}
 }
+
+func TestCalculateUsesInitialEquityChain(t *testing.T) {
+	position := Position{
+		ContractCode: "IC2703", Lots: 1, EntryPrice: 6349.8, InitialEquity: 500935.76,
+		EntryAt: "2026-12-01 10:38:22", AccountEquity: 507263, EquityPrice: 6382.2,
+		EquityAt: "2026-12-01 14:40:00", MarginRate: 0.15, Fees: 31.84, RiskThreshold: 0.60,
+	}
+	now, _ := time.ParseInLocation("2006-01-02 15:04:05", "2026-12-04 15:10:00", time.FixedZone("CST", 8*3600))
+	metrics, err := Calculate(position, client.Quote{Price: 6399.8}, client.Quote{Price: 6594.307}, now, 70)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if math.Abs(metrics.Equity-510903.92) > 0.01 {
+		t.Errorf("equity = %.2f, want 510903.92", metrics.Equity)
+	}
+	if math.Abs(metrics.PnL-10000) > 0.01 || math.Abs(metrics.NetPnL-9968.16) > 0.01 {
+		t.Errorf("pnl = %.2f net = %.2f", metrics.PnL, metrics.NetPnL)
+	}
+}

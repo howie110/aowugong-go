@@ -74,6 +74,11 @@ export function FuturesPage() {
 
   const position = overview?.position;
   const metrics = overview?.metrics;
+  const quote = overview?.quote;
+  const multiplier = metrics?.multiplier ?? 200;
+  const initialEquity = position?.initial_equity ?? 0;
+  const afterFeeEquity = initialEquity > 0 ? initialEquity - (position?.fees ?? 0) : 0;
+  const priceChange = quote && position ? quote.price - position.entry_price : null;
 
   if (!position) {
     return (
@@ -106,11 +111,24 @@ export function FuturesPage() {
           <CardTitle>收益统计</CardTitle>
           <CardDescription>当前持仓累计盈亏和年化。</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
-          <InfoRow label="总盈亏" value={metrics ? formatSignedMoney(metrics.net_pnl) : "-"} valueClassName={metrics ? valueClass(metrics.net_pnl) : ""} />
-          <InfoRow label="保证金收益率" value={metrics ? formatPercent(metrics.return_on_margin) : "-"} valueClassName={metrics ? valueClass(metrics.return_on_margin) : ""} />
-          <InfoRow label="年化收益率" value={metrics ? formatPercent(metrics.annualized_return) : "-"} valueClassName={metrics ? valueClass(metrics.annualized_return) : ""} />
-          <InfoRow label="持有天数" value={metrics ? `${metrics.holding_days} 天` : "-"} />
+        <CardContent className="space-y-3">
+          <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
+            <InfoRow label="初始资金" value={initialEquity > 0 ? formatMoney(initialEquity) : "-"} />
+            <InfoRow label="开仓手续费" value={formatMoney(position.fees)} />
+            <InfoRow label="开仓后权益" value={initialEquity > 0 ? formatMoney(afterFeeEquity) : "-"} />
+            <InfoRow label="IC 价格变动" value={priceChange === null ? "-" : `${formatSignedNumber(priceChange)} 点`} valueClassName={priceChange === null ? "" : valueClass(priceChange)} />
+            <InfoRow label="浮动盈亏" value={metrics ? formatSignedMoney(metrics.pnl) : "-"} valueClassName={metrics ? valueClass(metrics.pnl) : ""} />
+            <InfoRow label="净盈亏（扣手续费）" value={metrics ? formatSignedMoney(metrics.net_pnl) : "-"} valueClassName={metrics ? valueClass(metrics.net_pnl) : ""} />
+            <InfoRow label="当前权益" value={metrics ? formatMoney(metrics.equity) : "-"} />
+            <InfoRow label="保证金收益率" value={metrics ? formatPercent(metrics.return_on_margin) : "-"} valueClassName={metrics ? valueClass(metrics.return_on_margin) : ""} />
+            <InfoRow label="年化收益率" value={metrics ? formatPercent(metrics.annualized_return) : "-"} valueClassName={metrics ? valueClass(metrics.annualized_return) : ""} />
+            <InfoRow label="持有天数" value={metrics ? `${metrics.holding_days} 天` : "-"} />
+          </div>
+          {quote && metrics ? (
+            <p className="text-xs text-muted-foreground">
+              {formatMoney(initialEquity)} − {formatMoney(position.fees)} + ({formatNumber(quote.price)} − {formatNumber(position.entry_price)}) × {formatNumber(multiplier)} = {formatMoney(metrics.equity)}
+            </p>
+          ) : null}
         </CardContent>
       </Card>
 

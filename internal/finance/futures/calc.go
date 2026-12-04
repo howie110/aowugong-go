@@ -35,7 +35,17 @@ func Calculate(position Position, quote client.Quote, spot client.Quote, now tim
 	units := float64(position.Lots)
 	notional := quote.Price * multiplier * units
 	margin := position.EntryPrice * multiplier * units * position.MarginRate
-	equity := position.AccountEquity + (quote.Price-position.EquityPrice)*multiplier*units
+	baseEquity := position.InitialEquity
+	basePrice := position.EntryPrice
+	if baseEquity > 0 {
+		// 初始资金是开仓前权益，先扣开仓手续费再叠加浮动盈亏。
+		baseEquity -= position.Fees
+	} else {
+		// 兼容没有初始资金的旧记录，退回开仓日权益快照。
+		baseEquity = position.AccountEquity
+		basePrice = position.EquityPrice
+	}
+	equity := baseEquity + (quote.Price-basePrice)*multiplier*units
 	if equity <= 0 {
 		return Metrics{}, fmt.Errorf("动态权益小于等于零")
 	}
@@ -87,11 +97,11 @@ func Calculate(position Position, quote client.Quote, spot client.Quote, now tim
 	// 4. 估算强平价和风险阈值对应价格。
 	liquidationPrice := 0.0
 	if denominator := multiplier * units * (1 - position.MarginRate); denominator > 0 {
-		liquidationPrice = (position.EquityPrice*multiplier*units - position.AccountEquity) / denominator
+		liquidationPrice = (basePrice*multiplier*units - baseEquity) / denominator
 	}
 	riskThresholdPrice := 0.0
 	if denominator := multiplier * units * (position.MarginRate - position.RiskThreshold); denominator != 0 {
-		riskThresholdPrice = position.RiskThreshold * (position.AccountEquity - position.EquityPrice*multiplier*units) / denominator
+		riskThresholdPrice = position.RiskThreshold * (baseEquity - basePrice*multiplier*units) / denominator
 	}
 
 	return Metrics{
