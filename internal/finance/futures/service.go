@@ -184,7 +184,11 @@ func (s *Service) Rolls(ctx context.Context) ([]Roll, error) {
 
 	var currentMetrics *Metrics
 	if fromErr == nil {
-		marginPrice := s.marginPrice(ctx, position, s.now())
+		marginReference := s.now()
+		if !fromQuote.QuoteAt.IsZero() {
+			marginReference = fromQuote.QuoteAt
+		}
+		marginPrice := s.marginPrice(ctx, position, marginReference)
 		if calculated, err := Calculate(position, fromQuote, client.Quote{}, s.now(), tradingDays, marginPrice); err == nil {
 			currentMetrics = &calculated
 		}
@@ -378,7 +382,11 @@ func (s *Service) overviewForPosition(ctx context.Context, position Position) (O
 	if err != nil {
 		tradingDays = 0
 	}
-	metrics, err := Calculate(position, quote, spotValue, now, tradingDays, s.marginPrice(ctx, position, now))
+	marginReference := now
+	if !quote.QuoteAt.IsZero() {
+		marginReference = quote.QuoteAt
+	}
+	metrics, err := Calculate(position, quote, spotValue, now, tradingDays, s.marginPrice(ctx, position, marginReference))
 	if err != nil {
 		return Overview{}, fmt.Errorf("计算期货风险: %w", err)
 	}
@@ -386,9 +394,9 @@ func (s *Service) overviewForPosition(ctx context.Context, position Position) (O
 	return overview, nil
 }
 
-func (s *Service) marginPrice(ctx context.Context, position Position, now time.Time) float64 {
-	// 1. 期货保证金按上一交易日结算价计算；取不到时退回开仓价。
-	previous, err := s.store.PreviousTradingDay(ctx, now.In(timezone.Shanghai).Format(time.DateOnly))
+func (s *Service) marginPrice(ctx context.Context, position Position, reference time.Time) float64 {
+	// 1. 保证金按行情所属交易日的上一交易日结算价计算；取不到时退回开仓价。
+	previous, err := s.store.PreviousTradingDay(ctx, reference.In(timezone.Shanghai).Format(time.DateOnly))
 	if err != nil || previous == "" || s.settlements == nil {
 		return position.EntryPrice
 	}

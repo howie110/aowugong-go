@@ -11,13 +11,14 @@ import (
 )
 
 type fakeStore struct {
-	position   Position
-	has        bool
-	alerts     map[string]bool
-	days       int
-	nonTrading bool
-	snapshots  []Snapshot
-	rolls      []Roll
+	position     Position
+	has          bool
+	alerts       map[string]bool
+	days         int
+	nonTrading   bool
+	previousDate string
+	snapshots    []Snapshot
+	rolls        []Roll
 }
 
 func (f *fakeStore) Active(context.Context) (Position, error) {
@@ -38,6 +39,9 @@ func (f *fakeStore) TradingDaysBetween(context.Context, string, string) (int, er
 	return f.days, nil
 }
 func (f *fakeStore) PreviousTradingDay(context.Context, string) (string, error) {
+	if f.previousDate != "" {
+		return f.previousDate, nil
+	}
 	return "2026-12-03", nil
 }
 func (f *fakeStore) IsTradingDay(context.Context, string) (bool, error) {
@@ -59,6 +63,14 @@ func (f *fakeStore) Snapshots(_ context.Context, _ int64, page, pageSize int) (S
 }
 func (f *fakeStore) Rolls(context.Context, int64) ([]Roll, error) {
 	return f.rolls, nil
+}
+
+type fakeSettlement struct {
+	price float64
+}
+
+func (f fakeSettlement) Settlement(context.Context, string, string) (float64, error) {
+	return f.price, nil
 }
 
 type fakeQuotes struct {
@@ -171,6 +183,17 @@ func TestRollsIncludesOpenHoldingAndFuture(t *testing.T) {
 	}
 	if rows[2].Status != "planned" || rows[2].ToContract != "IC2706" || rows[2].OpeningEquity != 510903.92 || rows[2].Fees != 63.68 {
 		t.Fatalf("planned row = %+v", rows[2])
+	}
+}
+
+func TestMarginPriceUsesQuoteDateNotToday(t *testing.T) {
+	store := &fakeStore{position: testPosition(), has: true, alerts: map[string]bool{}, days: 70, previousDate: "2026-12-03"}
+	service := NewService(store, fakeQuotes{}, fakeSettlement{price: 6385.4}, func() time.Time {
+		return time.Date(2026, 12, 5, 10, 0, 0, 0, time.FixedZone("CST", 8*3600))
+	})
+	quoteDate := time.Date(2026, 12, 4, 15, 0, 0, 0, time.FixedZone("CST", 8*3600))
+	if got := service.marginPrice(context.Background(), store.position, quoteDate); got != 6385.4 {
+		t.Fatalf("margin price = %v, want 6385.4", got)
 	}
 }
 
