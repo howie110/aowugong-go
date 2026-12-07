@@ -66,10 +66,17 @@ func (f *fakeStore) Rolls(context.Context, int64) ([]Roll, error) {
 }
 
 type fakeSettlement struct {
-	price float64
+	price  float64
+	prices map[string]float64
 }
 
-func (f fakeSettlement) Settlement(context.Context, string, string) (float64, error) {
+func (f fakeSettlement) Settlement(_ context.Context, _ string, date string) (float64, error) {
+	if f.prices != nil {
+		if price, ok := f.prices[date]; ok {
+			return price, nil
+		}
+		return 0, errors.New("settlement unavailable")
+	}
 	return f.price, nil
 }
 
@@ -188,12 +195,28 @@ func TestRollsIncludesOpenHoldingAndFuture(t *testing.T) {
 
 func TestMarginPriceUsesQuoteDateNotToday(t *testing.T) {
 	store := &fakeStore{position: testPosition(), has: true, alerts: map[string]bool{}, days: 70, previousDate: "2026-12-03"}
-	service := NewService(store, fakeQuotes{}, fakeSettlement{price: 6385.4}, func() time.Time {
+	service := NewService(store, fakeQuotes{}, fakeSettlement{prices: map[string]float64{
+		"2026-12-03": 6385.4,
+	}}, func() time.Time {
 		return time.Date(2026, 12, 5, 10, 0, 0, 0, time.FixedZone("CST", 8*3600))
 	})
 	quoteDate := time.Date(2026, 12, 4, 15, 0, 0, 0, time.FixedZone("CST", 8*3600))
 	if got := service.marginPrice(context.Background(), store.position, quoteDate); got != 6385.4 {
 		t.Fatalf("margin price = %v, want 6385.4", got)
+	}
+}
+
+func TestMarginPricePrefersSameDaySettlement(t *testing.T) {
+	store := &fakeStore{position: testPosition(), has: true, alerts: map[string]bool{}, days: 70, previousDate: "2026-12-04"}
+	service := NewService(store, fakeQuotes{}, fakeSettlement{prices: map[string]float64{
+		"2026-12-04": 6210.2,
+		"2026-12-07": 6141.2,
+	}}, func() time.Time {
+		return time.Date(2026, 12, 7, 20, 9, 0, 0, time.FixedZone("CST", 8*3600))
+	})
+	quoteDate := time.Date(2026, 12, 7, 15, 0, 0, 0, time.FixedZone("CST", 8*3600))
+	if got := service.marginPrice(context.Background(), store.position, quoteDate); got != 6141.2 {
+		t.Fatalf("margin price = %v, want 6141.2", got)
 	}
 }
 

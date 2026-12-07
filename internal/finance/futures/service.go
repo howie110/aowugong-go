@@ -395,9 +395,16 @@ func (s *Service) overviewForPosition(ctx context.Context, position Position) (O
 }
 
 func (s *Service) marginPrice(ctx context.Context, position Position, reference time.Time) float64 {
-	// 1. 保证金按行情所属交易日的上一交易日结算价计算；取不到时退回开仓价。
-	previous, err := s.store.PreviousTradingDay(ctx, reference.In(timezone.Shanghai).Format(time.DateOnly))
-	if err != nil || previous == "" || s.settlements == nil {
+	// 1. 收盘结算后优先用行情当日结算价；当日结算未发布时回退上一交易日结算价。
+	if s.settlements == nil {
+		return position.EntryPrice
+	}
+	date := reference.In(timezone.Shanghai).Format(time.DateOnly)
+	if price, err := s.settlements.Settlement(ctx, position.ContractCode, date); err == nil && price > 0 {
+		return price
+	}
+	previous, err := s.store.PreviousTradingDay(ctx, date)
+	if err != nil || previous == "" {
 		return position.EntryPrice
 	}
 	price, err := s.settlements.Settlement(ctx, position.ContractCode, previous)
