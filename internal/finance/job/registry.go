@@ -134,7 +134,7 @@ func RegisterAll(registry *scheduler.Registry, dependencies Dependencies) error 
 			scheduler.Definition{
 				Name: "check_futures_risk", Description: "检查股指期货保证金风险",
 				Category: notification.CategoryMonitor, FailureTitle: "期货风险检查",
-				Schedule: "30 16 * * 1-5", Timeout: 2 * time.Minute, Run: taskSet.checkFuturesRisk,
+				Schedule: "30 20 * * 1-5", Timeout: 2 * time.Minute, Run: taskSet.checkFuturesRisk,
 			},
 			scheduler.Definition{
 				Name: "check_futures_rollover", Description: "检查股指期货移仓准备窗口",
