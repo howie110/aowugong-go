@@ -26,7 +26,7 @@ type Store interface {
 	IsTradingDay(ctx context.Context, date string) (bool, error)
 	PreviousTradingDay(ctx context.Context, date string) (string, error)
 	TradingDaysBetween(ctx context.Context, from, to string) (int, error)
-	UpsertSnapshot(ctx context.Context, positionID int64, contractCode, tradeDate string, price, spot float64, metrics Metrics, now time.Time) error
+	UpsertSnapshot(ctx context.Context, positionID int64, contractCode, tradeDate string, price, closePrice, closeMarginPrice, spot float64, metrics Metrics, now time.Time) error
 	Snapshots(ctx context.Context, positionID int64, page, pageSize int) (SnapshotPage, error)
 	Rolls(ctx context.Context, positionID int64) ([]Roll, error)
 }
@@ -111,7 +111,7 @@ func (s *Service) Refresh(ctx context.Context) (Overview, error) {
 		spot = overview.Spot.Price
 	}
 	if err := s.store.UpsertSnapshot(ctx, position.ID, position.ContractCode, tradeDate,
-		overview.Quote.Price, spot, *overview.Metrics, now); err != nil {
+		overview.Quote.Price, overview.ClosePrice, overview.CloseMarginPrice, spot, *overview.Metrics, now); err != nil {
 		return Overview{}, fmt.Errorf("保存期货每日快照: %w", err)
 	}
 	return overview, nil
@@ -130,7 +130,34 @@ func (s *Service) Snapshots(ctx context.Context, page, pageSize int) (SnapshotPa
 	if err != nil {
 		return SnapshotPage{}, fmt.Errorf("读取期货持仓: %w", err)
 	}
-	return s.store.Snapshots(ctx, position.ID, page, pageSize)
+	result, err := s.store.Snapshots(ctx, position.ID, page, pageSize)
+	if err != nil {
+		return SnapshotPage{}, err
+	}
+	s.enrichSnapshots(position, result.Items)
+	return result, nil
+}
+
+// enrichSnapshots 用快照保存的收盘价和上一结算价补算收盘口径风险。
+// 输入：position 是当前持仓，items 是数据库快照。
+// 输出：无；缺少收盘数据的旧记录保持零值。
+// 副作用：无，只修改内存结果。
+func (s *Service) enrichSnapshots(position Position, items []Snapshot) {
+	// 1. 收盘口径固定使用收盘价和上一交易日结算价。
+	for index := range items {
+		item := &items[index]
+		if item.ClosePrice <= 0 || item.CloseMarginPrice <= 0 {
+			continue
+		}
+		quote := client.Quote{Price: item.ClosePrice}
+		metrics, err := Calculate(position, quote, client.Quote{}, s.now(), item.TradingDaysToExpiry, item.CloseMarginPrice)
+		if err != nil {
+			continue
+		}
+		item.CloseMargin = metrics.Margin
+		item.CloseEquity = metrics.Equity
+		item.CloseRiskDegree = metrics.RiskDegree
+	}
 }
 
 // Rolls 返回历史移仓记录和当前持仓的未来移仓计划。
@@ -383,39 +410,55 @@ func (s *Service) overviewForPosition(ctx context.Context, position Position) (O
 	if !quote.QuoteAt.IsZero() {
 		marginReference = quote.QuoteAt
 	}
-	marginPrice, sameDaySettlement := s.marginPrice(ctx, position, marginReference)
+	sameDaySettlement, settlementReady, previousSettlement := s.settlementPrices(ctx, position, marginReference)
+	marginPrice := previousSettlement
 	valuationQuote := quote
-	if sameDaySettlement {
-		valuationQuote.Price = marginPrice
+	if settlementReady {
+		marginPrice = sameDaySettlement
+		valuationQuote.Price = sameDaySettlement
 	}
 	metrics, err := Calculate(position, valuationQuote, client.Quote{}, now, tradingDays, marginPrice)
 	if err != nil {
 		return Overview{}, fmt.Errorf("计算期货风险: %w", err)
 	}
 	overview.Quote = &valuationQuote
-	overview.SettlementReady = sameDaySettlement
+	overview.ClosePrice = quote.Price
+	overview.CloseMarginPrice = previousSettlement
+	overview.SettlementReady = settlementReady
 	overview.Metrics = &metrics
 	return overview, nil
 }
 
 func (s *Service) marginPrice(ctx context.Context, position Position, reference time.Time) (float64, bool) {
-	// 1. 收盘结算后优先用行情当日结算价；当日结算未发布时回退上一交易日结算价。
+	// 1. 结算后优先用行情当日结算价；当日结算未发布时回退上一交易日结算价。
+	sameDay, ready, previous := s.settlementPrices(ctx, position, reference)
+	if ready {
+		return sameDay, true
+	}
+	return previous, false
+}
+
+func (s *Service) settlementPrices(ctx context.Context, position Position, reference time.Time) (float64, bool, float64) {
+	// 1. 同时读取当日结算价和上一交易日结算价，供结算口径与收盘口径使用。
 	if s.settlements == nil {
-		return position.EntryPrice, false
+		return position.EntryPrice, false, position.EntryPrice
 	}
 	date := reference.In(timezone.Shanghai).Format(time.DateOnly)
+	sameDay := 0.0
+	ready := false
 	if price, err := s.settlements.Settlement(ctx, position.ContractCode, date); err == nil && price > 0 {
-		return price, true
+		sameDay, ready = price, true
 	}
-	previous, err := s.store.PreviousTradingDay(ctx, date)
-	if err != nil || previous == "" {
-		return position.EntryPrice, false
+	previous := 0.0
+	if previousDate, err := s.store.PreviousTradingDay(ctx, date); err == nil && previousDate != "" {
+		if price, err := s.settlements.Settlement(ctx, position.ContractCode, previousDate); err == nil && price > 0 {
+			previous = price
+		}
 	}
-	price, err := s.settlements.Settlement(ctx, position.ContractCode, previous)
-	if err != nil || price <= 0 {
-		return position.EntryPrice, false
+	if previous <= 0 {
+		previous = position.EntryPrice
 	}
-	return price, false
+	return sameDay, ready, previous
 }
 
 func (s *Service) tradingDaysToExpiry(ctx context.Context, position Position, now time.Time) (int, error) {

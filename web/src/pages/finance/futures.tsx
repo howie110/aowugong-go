@@ -139,7 +139,7 @@ export function FuturesPage() {
       <Card>
         <CardHeader>
           <CardTitle>风险监控</CardTitle>
-          <CardDescription>按交易日记录；风险度阈值 {formatPercent(position.risk_threshold)}。</CardDescription>
+          <CardDescription>按交易日记录；收盘风险度用收盘价和上一结算价，结算风险度用当日结算价。阈值 {formatPercent(position.risk_threshold)}。</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <Table>
@@ -149,9 +149,10 @@ export function FuturesPage() {
                 <TableHead className="text-right">开仓均价</TableHead>
                 <TableHead className="text-right">保证金基准价</TableHead>
                 <TableHead className="text-right">IC 结算价</TableHead>
-                <TableHead className="text-right">风险度</TableHead>
-                <TableHead className="text-right">保证金</TableHead>
-                <TableHead className="text-right">动态权益</TableHead>
+                <TableHead className="text-right">收盘风险度</TableHead>
+                <TableHead className="text-right">结算风险度</TableHead>
+                <TableHead className="text-right">结算保证金</TableHead>
+                <TableHead className="text-right">结算权益</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -162,17 +163,18 @@ export function FuturesPage() {
                     <TableCell className="text-right tabular-nums">{formatNumber(position.entry_price)}</TableCell>
                     <TableCell className="text-right tabular-nums">{item.margin_price > 0 ? formatNumber(item.margin_price) : "-"}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatNumber(item.price)}</TableCell>
+                    <TableCell className={`text-right tabular-nums ${item.close_risk_degree > 0 ? (item.close_risk_degree >= position.risk_threshold ? "text-red-600" : "text-emerald-600") : "text-muted-foreground"}`}>{item.close_risk_degree > 0 ? formatPercent(item.close_risk_degree) : "-"}</TableCell>
                     <TableCell className={`text-right tabular-nums ${item.risk_degree >= position.risk_threshold ? "text-red-600" : "text-emerald-600"}`}>{formatPercent(item.risk_degree)}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatMoney(item.margin)}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatMoney(item.equity)}</TableCell>
                   </TableRow>
                   <TableRow>
-                    <TableCell colSpan={7} className="border-t-0 py-1 text-xs text-muted-foreground">
+                    <TableCell colSpan={8} className="border-t-0 py-1 text-xs text-muted-foreground whitespace-pre-line">
                       {riskFormula(position, item, metrics?.multiplier ?? 200)}
                     </TableCell>
                   </TableRow>
                 </Fragment>
-              )) : <EmptyRow colSpan={7} />}
+              )) : <EmptyRow colSpan={8} />}
             </TableBody>
           </Table>
           <TablePager page={riskPage} total={riskData?.total ?? 0} onChange={changeRiskPage} />
@@ -306,11 +308,27 @@ function rollStatusLabel(status: string) {
 }
 
 function riskFormula(position: FuturesPosition, item: FuturesSnapshot, multiplier: number) {
-  const marginBasis = item.margin_price > 0 ? item.margin_price : 0;
+  const settlement = riskFormulaPart(position, multiplier, item.price, item.margin_price, item.margin, item.equity, item.risk_degree);
+  if (item.close_price > 0 && item.close_margin_price > 0) {
+    const close = riskFormulaPart(position, multiplier, item.close_price, item.close_margin_price, item.close_margin, item.close_equity, item.close_risk_degree);
+    return `收盘：${close}\n结算：${settlement}`;
+  }
+  return `结算：${settlement}`;
+}
+
+function riskFormulaPart(
+  position: FuturesPosition,
+  multiplier: number,
+  price: number,
+  marginBasis: number,
+  margin: number,
+  equity: number,
+  riskDegree: number,
+) {
   const marginPart = marginBasis > 0
-    ? `持仓保证金 = ${formatNumber(marginBasis)} × ${formatNumber(multiplier)} × ${position.lots} × ${formatPercent(position.margin_rate)} = ${formatMoney(item.margin)}`
-    : `持仓保证金 = ${formatMoney(item.margin)}`;
-  return `${marginPart}；风险度 = ${formatMoney(item.margin)} ÷ ${formatMoney(item.equity)} = ${formatPercent(item.risk_degree)}`;
+    ? `IC ${formatNumber(price)}；持仓保证金 = ${formatNumber(marginBasis)} × ${formatNumber(multiplier)} × ${position.lots} × ${formatPercent(position.margin_rate)} = ${formatMoney(margin)}`
+    : `持仓保证金 = ${formatMoney(margin)}`;
+  return `${marginPart}；风险度 = ${formatMoney(margin)} ÷ ${formatMoney(equity)} = ${formatPercent(riskDegree)}`;
 }
 
 function rollFormula(item: FuturesRoll, multiplier: number) {

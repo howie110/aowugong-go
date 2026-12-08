@@ -45,23 +45,26 @@ func (r *Repository) Active(ctx context.Context) (Position, error) {
 }
 
 // UpsertSnapshot 保存或更新某个交易日的风险与收益快照。
-// 输入：ctx 控制写入，positionID 和合约标识持仓，tradeDate 是交易日，price/spot 是行情，metrics 是计算结果。
+// 输入：ctx 控制写入，positionID 和合约标识持仓，tradeDate 是交易日，price/closePrice 是估值价和收盘价，
+// closeMarginPrice 是收盘口径的保证金基准价，spot 是行情，metrics 是结算口径计算结果。
 // 输出：成功返回 nil，写入失败时返回错误。
 // 副作用：写入 finance_futures_daily_snapshot。
-func (r *Repository) UpsertSnapshot(ctx context.Context, positionID int64, contractCode, tradeDate string, price, spot float64, metrics Metrics, now time.Time) error {
+func (r *Repository) UpsertSnapshot(ctx context.Context, positionID int64, contractCode, tradeDate string, price, closePrice, closeMarginPrice, spot float64, metrics Metrics, now time.Time) error {
 	// 1. 同日同持仓只保留一条快照，页面刷新和定时任务可重复执行。
 	_, err := r.db.ExecContext(ctx, `INSERT INTO finance_futures_daily_snapshot(
-		position_id, trade_date, contract_code, price, spot, basis, annualized_discount, margin_price,
-		margin, equity, available, risk_degree, pnl, net_pnl, return_on_margin,
+		position_id, trade_date, contract_code, price, close_price, spot, basis, annualized_discount,
+		margin_price, close_margin_price, margin, equity, available, risk_degree, pnl, net_pnl, return_on_margin,
 		holding_days, trading_days_to_expiry, created_at, updated_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT(position_id, trade_date) DO UPDATE SET
 		contract_code = excluded.contract_code,
 		price = excluded.price,
+		close_price = excluded.close_price,
 		spot = excluded.spot,
 		basis = excluded.basis,
 		annualized_discount = excluded.annualized_discount,
 		margin_price = excluded.margin_price,
+		close_margin_price = excluded.close_margin_price,
 		margin = excluded.margin,
 		equity = excluded.equity,
 		available = excluded.available,
@@ -72,8 +75,8 @@ func (r *Repository) UpsertSnapshot(ctx context.Context, positionID int64, contr
 		holding_days = excluded.holding_days,
 		trading_days_to_expiry = excluded.trading_days_to_expiry,
 		updated_at = excluded.updated_at`,
-		positionID, tradeDate, contractCode, price, spot, metrics.Basis, metrics.AnnualizedDiscount, metrics.MarginPrice,
-		metrics.Margin, metrics.Equity, metrics.Available, metrics.RiskDegree, metrics.PnL,
+		positionID, tradeDate, contractCode, price, closePrice, spot, metrics.Basis, metrics.AnnualizedDiscount,
+		metrics.MarginPrice, closeMarginPrice, metrics.Margin, metrics.Equity, metrics.Available, metrics.RiskDegree, metrics.PnL,
 		metrics.NetPnL, metrics.ReturnOnMargin, metrics.HoldingDays, metrics.TradingDaysToExpiry,
 		appdatabase.TimestampText(now), appdatabase.TimestampText(now))
 	if err != nil {
@@ -92,8 +95,8 @@ func (r *Repository) Snapshots(ctx context.Context, positionID int64, page, page
 	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM finance_futures_daily_snapshot WHERE position_id = ?`, positionID).Scan(&total); err != nil {
 		return SnapshotPage{}, fmt.Errorf("读取期货快照总数: %w", err)
 	}
-	rows, err := r.db.QueryContext(ctx, `SELECT id, trade_date, contract_code, price, spot, basis,
-		annualized_discount, margin_price, margin, equity, available, risk_degree, pnl, net_pnl,
+	rows, err := r.db.QueryContext(ctx, `SELECT id, trade_date, contract_code, price, close_price, spot, basis,
+		annualized_discount, margin_price, close_margin_price, margin, equity, available, risk_degree, pnl, net_pnl,
 		return_on_margin, holding_days, trading_days_to_expiry
 		FROM finance_futures_daily_snapshot
 		WHERE position_id = ? ORDER BY trade_date DESC LIMIT ? OFFSET ?`,
@@ -105,10 +108,10 @@ func (r *Repository) Snapshots(ctx context.Context, positionID int64, page, page
 	items := make([]Snapshot, 0, pageSize)
 	for rows.Next() {
 		var item Snapshot
-		if err := rows.Scan(&item.ID, &item.TradeDate, &item.ContractCode, &item.Price, &item.Spot,
-			&item.Basis, &item.AnnualizedDiscount, &item.MarginPrice, &item.Margin, &item.Equity, &item.Available,
-			&item.RiskDegree, &item.PnL, &item.NetPnL, &item.ReturnOnMargin, &item.HoldingDays,
-			&item.TradingDaysToExpiry); err != nil {
+		if err := rows.Scan(&item.ID, &item.TradeDate, &item.ContractCode, &item.Price, &item.ClosePrice, &item.Spot,
+			&item.Basis, &item.AnnualizedDiscount, &item.MarginPrice, &item.CloseMarginPrice, &item.Margin,
+			&item.Equity, &item.Available, &item.RiskDegree, &item.PnL, &item.NetPnL, &item.ReturnOnMargin,
+			&item.HoldingDays, &item.TradingDaysToExpiry); err != nil {
 			return SnapshotPage{}, fmt.Errorf("扫描期货快照: %w", err)
 		}
 		items = append(items, item)

@@ -44,8 +44,8 @@ func TestRepositoryReadsActivePositionAndAlertState(t *testing.T) {
 	}
 
 	// 3. 快照按交易日分页，历史移仓按执行日返回。
-	if err := repository.UpsertSnapshot(ctx, active.ID, active.ContractCode, "2026-12-03", 6382.2, 6595.18, Metrics{
-		Basis: -212.98, Margin: 190494, Equity: 507263, Available: 316769,
+	if err := repository.UpsertSnapshot(ctx, active.ID, active.ContractCode, "2026-12-03", 6382.2, 6382.2, 6349.8, 6595.18, Metrics{
+		Basis: -212.98, MarginPrice: 6349.8, Margin: 190494, Equity: 507263, Available: 316769,
 		RiskDegree: 0.3755, PnL: 6480, NetPnL: 6448.16, ReturnOnMargin: 0.0338,
 		HoldingDays: 2, TradingDaysToExpiry: 70,
 	}, now); err != nil {

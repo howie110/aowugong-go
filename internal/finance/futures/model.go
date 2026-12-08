@@ -63,17 +63,19 @@ type Metrics struct {
 
 // Overview 描述页面一次性读取的持仓、行情和计算结果。
 type Overview struct {
-	Position        *Position     `json:"position,omitempty"`
-	BrokerName      string        `json:"broker_name,omitempty"`
-	FeeRate         float64       `json:"fee_rate"`
-	FeeMultiple     float64       `json:"fee_multiple"`
-	FeeFixed        float64       `json:"fee_fixed"`
-	Quote           *client.Quote `json:"quote,omitempty"`
-	Spot            *client.Quote `json:"spot,omitempty"`
-	SpotError       string        `json:"spot_error,omitempty"`
-	QuoteError      string        `json:"quote_error,omitempty"`
-	SettlementReady bool          `json:"settlement_ready"`
-	Metrics         *Metrics      `json:"metrics,omitempty"`
+	Position         *Position     `json:"position,omitempty"`
+	BrokerName       string        `json:"broker_name,omitempty"`
+	FeeRate          float64       `json:"fee_rate"`
+	FeeMultiple      float64       `json:"fee_multiple"`
+	FeeFixed         float64       `json:"fee_fixed"`
+	Quote            *client.Quote `json:"quote,omitempty"`
+	Spot             *client.Quote `json:"spot,omitempty"`
+	SpotError        string        `json:"spot_error,omitempty"`
+	QuoteError       string        `json:"quote_error,omitempty"`
+	ClosePrice       float64       `json:"close_price"`
+	CloseMarginPrice float64       `json:"close_margin_price"`
+	SettlementReady  bool          `json:"settlement_ready"`
+	Metrics          *Metrics      `json:"metrics,omitempty"`
 }
 
 // Snapshot 描述某个交易日保存的风险和收益结果。
@@ -82,14 +84,19 @@ type Snapshot struct {
 	TradeDate           string  `json:"trade_date"`
 	ContractCode        string  `json:"contract_code"`
 	Price               float64 `json:"price"`
+	ClosePrice          float64 `json:"close_price"`
 	Spot                float64 `json:"spot"`
 	Basis               float64 `json:"basis"`
 	AnnualizedDiscount  float64 `json:"annualized_discount"`
 	MarginPrice         float64 `json:"margin_price"`
+	CloseMarginPrice    float64 `json:"close_margin_price"`
 	Margin              float64 `json:"margin"`
+	CloseMargin         float64 `json:"close_margin"`
 	Equity              float64 `json:"equity"`
+	CloseEquity         float64 `json:"close_equity"`
 	Available           float64 `json:"available"`
 	RiskDegree          float64 `json:"risk_degree"`
+	CloseRiskDegree     float64 `json:"close_risk_degree"`
 	PnL                 float64 `json:"pnl"`
 	NetPnL              float64 `json:"net_pnl"`
 	ReturnOnMargin      float64 `json:"return_on_margin"`

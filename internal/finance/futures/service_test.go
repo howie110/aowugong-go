@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -47,10 +48,11 @@ func (f *fakeStore) PreviousTradingDay(context.Context, string) (string, error) 
 func (f *fakeStore) IsTradingDay(context.Context, string) (bool, error) {
 	return !f.nonTrading, nil
 }
-func (f *fakeStore) UpsertSnapshot(_ context.Context, _ int64, contract, tradeDate string, price, spot float64, metrics Metrics, _ time.Time) error {
+func (f *fakeStore) UpsertSnapshot(_ context.Context, _ int64, contract, tradeDate string, price, closePrice, closeMarginPrice, spot float64, metrics Metrics, _ time.Time) error {
 	f.snapshots = append(f.snapshots, Snapshot{
-		TradeDate: tradeDate, ContractCode: contract, Price: price, Spot: spot,
+		TradeDate: tradeDate, ContractCode: contract, Price: price, ClosePrice: closePrice, Spot: spot,
 		Basis: metrics.Basis, AnnualizedDiscount: metrics.AnnualizedDiscount,
+		MarginPrice: metrics.MarginPrice, CloseMarginPrice: closeMarginPrice,
 		Margin: metrics.Margin, Equity: metrics.Equity, Available: metrics.Available,
 		RiskDegree: metrics.RiskDegree, PnL: metrics.PnL, NetPnL: metrics.NetPnL,
 		ReturnOnMargin: metrics.ReturnOnMargin, HoldingDays: metrics.HoldingDays,
@@ -233,5 +235,38 @@ func TestOverviewDoesNotRequireSpot(t *testing.T) {
 	}
 	if overview.Metrics == nil || overview.Spot != nil || overview.SpotError != "" {
 		t.Fatalf("overview = %+v", overview)
+	}
+}
+
+func TestSnapshotKeepsCloseRiskBeforeSettlement(t *testing.T) {
+	cst := time.FixedZone("CST", 8*3600)
+	now := time.Date(2026, 12, 4, 17, 19, 0, 0, cst)
+	store := &fakeStore{position: testPosition(), has: true, alerts: map[string]bool{}, days: 70, previousDate: "2026-12-03"}
+	service := NewService(store, fakeQuotes{
+		futures: client.Quote{Price: 6177, QuoteAt: now},
+	}, fakeSettlement{prices: map[string]float64{
+		"2026-12-04": 6210.2,
+		"2026-12-03": 6385.4,
+	}}, func() time.Time { return now })
+
+	if _, err := service.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	page, err := service.Snapshots(context.Background(), 1, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 1 {
+		t.Fatalf("items = %+v", page.Items)
+	}
+	item := page.Items[0]
+	if item.ClosePrice != 6177 || item.CloseMarginPrice != 6385.4 {
+		t.Fatalf("close inputs = %v, %v", item.ClosePrice, item.CloseMarginPrice)
+	}
+	if math.Abs(item.CloseRiskDegree-0.410775) > 0.000001 {
+		t.Fatalf("close risk = %v, want 41.0775%%", item.CloseRiskDegree)
+	}
+	if math.Abs(item.RiskDegree-0.393895) > 0.000001 {
+		t.Fatalf("settlement risk = %v, want 39.3895%%", item.RiskDegree)
 	}
 }
