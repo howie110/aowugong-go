@@ -63,16 +63,17 @@ type Metrics struct {
 
 // Overview 描述页面一次性读取的持仓、行情和计算结果。
 type Overview struct {
-	Position    *Position     `json:"position,omitempty"`
-	BrokerName  string        `json:"broker_name,omitempty"`
-	FeeRate     float64       `json:"fee_rate"`
-	FeeMultiple float64       `json:"fee_multiple"`
-	FeeFixed    float64       `json:"fee_fixed"`
-	Quote       *client.Quote `json:"quote,omitempty"`
-	Spot        *client.Quote `json:"spot,omitempty"`
-	SpotError   string        `json:"spot_error,omitempty"`
-	QuoteError  string        `json:"quote_error,omitempty"`
-	Metrics     *Metrics      `json:"metrics,omitempty"`
+	Position        *Position     `json:"position,omitempty"`
+	BrokerName      string        `json:"broker_name,omitempty"`
+	FeeRate         float64       `json:"fee_rate"`
+	FeeMultiple     float64       `json:"fee_multiple"`
+	FeeFixed        float64       `json:"fee_fixed"`
+	Quote           *client.Quote `json:"quote,omitempty"`
+	Spot            *client.Quote `json:"spot,omitempty"`
+	SpotError       string        `json:"spot_error,omitempty"`
+	QuoteError      string        `json:"quote_error,omitempty"`
+	SettlementReady bool          `json:"settlement_ready"`
+	Metrics         *Metrics      `json:"metrics,omitempty"`
 }
 
 // Snapshot 描述某个交易日保存的风险和收益结果。

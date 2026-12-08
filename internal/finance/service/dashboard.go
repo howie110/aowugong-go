@@ -232,7 +232,7 @@ func (s *DashboardService) JobsSummary() JobsPage {
 	}
 	if s.options.FuturesEnabled {
 		jobs = append(jobs,
-			Item{Name: "check_futures_risk", Schedule: "10 15 * * 1-5", Description: "检查股指期货保证金风险", Command: "scheduler.Run(check_futures_risk)", Status: jobStatus},
+			Item{Name: "check_futures_risk", Schedule: "30 16 * * 1-5", Description: "检查股指期货保证金风险", Command: "scheduler.Run(check_futures_risk)", Status: jobStatus},
 			Item{Name: "check_futures_rollover", Schedule: "0 9 * * 1-5", Description: "检查股指期货移仓准备窗口", Command: "scheduler.Run(check_futures_rollover)", Status: jobStatus},
 		)
 	}

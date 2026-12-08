@@ -95,7 +95,8 @@ func (s *Service) Refresh(ctx context.Context) (Overview, error) {
 	if err != nil {
 		return Overview{}, err
 	}
-	if overview.Metrics == nil || overview.Quote == nil {
+	if overview.Metrics == nil || overview.Quote == nil || !overview.SettlementReady {
+		// 结算价未发布时只返回盘中估值，不落每日快照。
 		return overview, nil
 	}
 
@@ -392,6 +393,7 @@ func (s *Service) overviewForPosition(ctx context.Context, position Position) (O
 		return Overview{}, fmt.Errorf("计算期货风险: %w", err)
 	}
 	overview.Quote = &valuationQuote
+	overview.SettlementReady = sameDaySettlement
 	overview.Metrics = &metrics
 	return overview, nil
 }
