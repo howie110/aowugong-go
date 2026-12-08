@@ -851,6 +851,8 @@ C10–C16 本地验证：全量 Go race 测试通过 420 个测试项（含子�
 
 股指期货保证金列名部署记录（2026-12-07）：代码提交 `7fc87f4` 已推送 main，tag `v2026.12.07-futures-margin-label`；生产版本 `/opt/aowugong-go/releases/v2026.12.07-futures-margin-label`。发布前备份 `/opt/aowugong-go/shared/backups/futures-label-v2026.12.07-futures-margin-label-20261207T144451Z.dump`（14,395,722 字节）。风险表列名由“昨结算价”改为“保证金基准价”，因为它可能取当日结算价或上一交易日结算价。内网/公网健康 200、`/futures` 200；未发送外部通知。此后仅新增本段部署记录，线上 REVISION 仍对应 `7fc87f4`。
 
+股指期货结算价统一口径部署记录（2026-12-08）：代码提交 `0a5ac50` 已推送 main，tag `v2026.12.08-futures-settlement-snapshot`；生产版本 `/opt/aowugong-go/releases/v2026.12.08-futures-settlement-snapshot`。发布前备份 `/opt/aowugong-go/shared/backups/futures-settlesnapshot-v2026.12.08-futures-settlement-snapshot-20261208T140340Z.dump`（14,399,072 字节）。统一公式：同一交易日结算价发布后，动态权益的估值价与保证金基准价都取该结算价；未发布时估值取最新价、保证金取上一交易日结算价，且该状态只做盘中展示，不写入每日快照。按此口径回填 12-03 至 12-08 快照：12-03 结算价 6,385.40、保证金 191,562.00、权益 508,023.92、风险度 37.71%；12-04 6,210.20、186,306.00、472,983.92、39.39%；12-07 6,141.20、184,236.00、459,183.92、40.12%；12-08 6,312.00、189,360.00、493,343.92、38.38%，四项均与券商一致。风险任务时间调整为工作日 16:30，等待中金所结算数据发布。线上 REVISION `0a5ac50`，服务 active，内网健康 200、公网健康 200、`/futures` 200；未发送外部通知。
+
 工具评估记录（2026-11-12）：为解决多项目 key 分散和给 AI 一个统一调用入口，曾试部署 OpenConnector；评估后发现它只能统一 provider Action 凭证，无法覆盖数据库、SSH、OSS、邮箱、交易等全部凭证，仍需与 Vaultwarden 维护两套，而且多一跳网络、内置 catalog 依赖项目持续更新、增加服务器/数据库/备份负担，因此不采用并已全部撤销。后续统一管理以 Vaultwarden 为唯一事实源，配统一的 `bw` 读取 wrapper 和一份不含密钥值的索引；GitHub 继续走本地 SSH key，不为了 API 再维护高权限 PAT。只有出现多 provider、多 Agent、需要统一 Action 策略/审计时，才重新评估连接网关，并同时检查延迟、项目维护活跃度和退出路径。
 
 - 日志与可观测性：系统复杂后，评估引入 Wide Event / Canonical Log Line，为请求、任务、消息、批量处理和人工覆盖统一记录上下文，让正常流程清晰、例外可追踪和可审计。当前只记录为优化方向，暂不实施具体架构。
