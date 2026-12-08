@@ -188,8 +188,12 @@ func (s *Service) Rolls(ctx context.Context) ([]Roll, error) {
 		if !fromQuote.QuoteAt.IsZero() {
 			marginReference = fromQuote.QuoteAt
 		}
-		marginPrice := s.marginPrice(ctx, position, marginReference)
-		if calculated, err := Calculate(position, fromQuote, client.Quote{}, s.now(), tradingDays, marginPrice); err == nil {
+		marginPrice, sameDaySettlement := s.marginPrice(ctx, position, marginReference)
+		valuationQuote := fromQuote
+		if sameDaySettlement {
+			valuationQuote.Price = marginPrice
+		}
+		if calculated, err := Calculate(position, valuationQuote, client.Quote{}, s.now(), tradingDays, marginPrice); err == nil {
 			currentMetrics = &calculated
 		}
 	}
@@ -365,16 +369,8 @@ func (s *Service) overviewForPosition(ctx context.Context, position Position) (O
 		return Overview{Position: &position, BrokerName: defaultBrokerName, FeeRate: feeRate, FeeMultiple: feeMultiple, FeeFixed: feeFixed, QuoteError: err.Error()}, nil
 	}
 
-	// 2. 中证500只用于基差和贴水展示，失败时保留风险计算结果。
-	spot, spotErr := s.quotes.IndexQuote(ctx, csi500Code)
-	var spotValue client.Quote
-	overview := Overview{Position: &position, BrokerName: defaultBrokerName, FeeRate: feeRate, FeeMultiple: feeMultiple, FeeFixed: feeFixed, Quote: &quote}
-	if spotErr != nil {
-		overview.SpotError = spotErr.Error()
-	} else {
-		spotValue = spot
-		overview.Spot = &spot
-	}
+	// 2. 页面不再展示基差，风险计算只使用 IC 估值价。
+	overview := Overview{Position: &position, BrokerName: defaultBrokerName, FeeRate: feeRate, FeeMultiple: feeMultiple, FeeFixed: feeFixed}
 
 	// 3. 交易日历失败时按工作日估算，不阻断风险结果。
 	now := s.now().In(timezone.Shanghai)
@@ -386,32 +382,38 @@ func (s *Service) overviewForPosition(ctx context.Context, position Position) (O
 	if !quote.QuoteAt.IsZero() {
 		marginReference = quote.QuoteAt
 	}
-	metrics, err := Calculate(position, quote, spotValue, now, tradingDays, s.marginPrice(ctx, position, marginReference))
+	marginPrice, sameDaySettlement := s.marginPrice(ctx, position, marginReference)
+	valuationQuote := quote
+	if sameDaySettlement {
+		valuationQuote.Price = marginPrice
+	}
+	metrics, err := Calculate(position, valuationQuote, client.Quote{}, now, tradingDays, marginPrice)
 	if err != nil {
 		return Overview{}, fmt.Errorf("计算期货风险: %w", err)
 	}
+	overview.Quote = &valuationQuote
 	overview.Metrics = &metrics
 	return overview, nil
 }
 
-func (s *Service) marginPrice(ctx context.Context, position Position, reference time.Time) float64 {
+func (s *Service) marginPrice(ctx context.Context, position Position, reference time.Time) (float64, bool) {
 	// 1. 收盘结算后优先用行情当日结算价；当日结算未发布时回退上一交易日结算价。
 	if s.settlements == nil {
-		return position.EntryPrice
+		return position.EntryPrice, false
 	}
 	date := reference.In(timezone.Shanghai).Format(time.DateOnly)
 	if price, err := s.settlements.Settlement(ctx, position.ContractCode, date); err == nil && price > 0 {
-		return price
+		return price, true
 	}
 	previous, err := s.store.PreviousTradingDay(ctx, date)
 	if err != nil || previous == "" {
-		return position.EntryPrice
+		return position.EntryPrice, false
 	}
 	price, err := s.settlements.Settlement(ctx, position.ContractCode, previous)
 	if err != nil || price <= 0 {
-		return position.EntryPrice
+		return position.EntryPrice, false
 	}
-	return price
+	return price, false
 }
 
 func (s *Service) tradingDaysToExpiry(ctx context.Context, position Position, now time.Time) (int, error) {

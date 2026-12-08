@@ -201,8 +201,9 @@ func TestMarginPriceUsesQuoteDateNotToday(t *testing.T) {
 		return time.Date(2026, 12, 5, 10, 0, 0, 0, time.FixedZone("CST", 8*3600))
 	})
 	quoteDate := time.Date(2026, 12, 4, 15, 0, 0, 0, time.FixedZone("CST", 8*3600))
-	if got := service.marginPrice(context.Background(), store.position, quoteDate); got != 6385.4 {
-		t.Fatalf("margin price = %v, want 6385.4", got)
+	got, sameDay := service.marginPrice(context.Background(), store.position, quoteDate)
+	if got != 6385.4 || sameDay {
+		t.Fatalf("margin price = %v, same-day = %v; want 6385.4, false", got, sameDay)
 	}
 }
 
@@ -215,22 +216,22 @@ func TestMarginPricePrefersSameDaySettlement(t *testing.T) {
 		return time.Date(2026, 12, 7, 20, 9, 0, 0, time.FixedZone("CST", 8*3600))
 	})
 	quoteDate := time.Date(2026, 12, 7, 15, 0, 0, 0, time.FixedZone("CST", 8*3600))
-	if got := service.marginPrice(context.Background(), store.position, quoteDate); got != 6141.2 {
-		t.Fatalf("margin price = %v, want 6141.2", got)
+	got, sameDay := service.marginPrice(context.Background(), store.position, quoteDate)
+	if got != 6141.2 || !sameDay {
+		t.Fatalf("margin price = %v, same-day = %v; want 6141.2, true", got, sameDay)
 	}
 }
 
-func TestOverviewKeepsRiskWhenSpotFails(t *testing.T) {
+func TestOverviewDoesNotRequireSpot(t *testing.T) {
 	store := &fakeStore{position: testPosition(), has: true, alerts: map[string]bool{}, days: 70}
 	service := NewService(store, fakeQuotes{
 		futures: client.Quote{Price: 6382.2},
-		spotErr: errors.New("spot unavailable"),
 	}, nil, func() time.Time { return time.Date(2026, 12, 3, 15, 10, 0, 0, time.FixedZone("CST", 8*3600)) })
 	overview, err := service.Overview(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if overview.Metrics == nil || overview.Spot != nil || overview.SpotError == "" {
+	if overview.Metrics == nil || overview.Spot != nil || overview.SpotError != "" {
 		t.Fatalf("overview = %+v", overview)
 	}
 }

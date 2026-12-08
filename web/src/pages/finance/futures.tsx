@@ -148,7 +148,7 @@ export function FuturesPage() {
                 <TableHead>日期</TableHead>
                 <TableHead className="text-right">开仓均价</TableHead>
                 <TableHead className="text-right">保证金基准价</TableHead>
-                <TableHead className="text-right">IC 收盘</TableHead>
+                <TableHead className="text-right">IC 结算价</TableHead>
                 <TableHead className="text-right">风险度</TableHead>
                 <TableHead className="text-right">保证金</TableHead>
                 <TableHead className="text-right">动态权益</TableHead>
